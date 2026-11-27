@@ -1,0 +1,43 @@
+[package]
+name = "schematic-vault"
+version = "0.1.0"
+description = "Catalog, search and recolor Minecraft schematics"
+authors = ["Miche"]
+edition = "2024"
+
+[lib]
+# The `_lib` suffix avoids a name clash between the lib and bin on Windows (cargo#8519).
+name = "schematic_vault_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+fastnbt = "2.6"
+flate2 = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite_migration = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+sha2 = "0.10"
+hex = "0.4"
+image = { version = "0.25", default-features = false, features = ["png"] }
+walkdir = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+thiserror = "2"
+base64 = "0.22"
+
+[dev-dependencies]
+tempfile = "3"
+proptest = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

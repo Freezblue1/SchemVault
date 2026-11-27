@@ -3,3 +3,8 @@ target/
 dist/
 *.log
 .DS_Store
+.superpowers/
+app/src-tauri/target/
+app/src-tauri/gen/
+app/dist/
+app/node_modules/
