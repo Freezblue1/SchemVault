@@ -1,3 +1,112 @@
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { open } from "@tauri-apps/plugin-dialog";
+import { importPaths, listSchematics, onImportProgress, type ImportProgress, type ImportReport as Report } from "./api/vault";
+import { LibraryTable } from "./components/LibraryTable";
+import { DetailPanel } from "./components/DetailPanel";
+import { ImportReport } from "./components/ImportReport";
+
 export default function App() {
-  return <main><h1>Schematic Vault</h1></main>;
+  const queryClient = useQueryClient();
+  const { data: items = [], isPending, error } = useQuery({ queryKey: ["schematics"], queryFn: listSchematics });
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [progress, setProgress] = useState<ImportProgress | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [report, setReport] = useState<Report | null>(null);
+  // Read by the drag-drop listener, which is registered once and would see stale state.
+  const busy = useRef(false);
+
+  async function runImport(paths: string[]) {
+    if (!paths.length || busy.current) return;
+    busy.current = true;
+    setImporting(true);
+    setProgress(null);
+    try {
+      const result = await importPaths(paths);
+      setReport(result);
+      await queryClient.invalidateQueries({ queryKey: ["schematics"] });
+      if (result.imported.length === 1) setSelectedId(result.imported[0].id);
+    } catch (e) {
+      setReport({ imported: [], duplicates: [], skipped: 0, failed: [{ path: "Import", reason: String(e) }] });
+    } finally {
+      busy.current = false;
+      setImporting(false);
+      setProgress(null);
+    }
+  }
+
+  useEffect(() => {
+    const unlisten = [
+      onImportProgress(setProgress),
+      getCurrentWebview().onDragDropEvent((e) => {
+        const p = e.payload;
+        if (p.type === "enter" || p.type === "over") setDragging(true);
+        else if (p.type === "leave") setDragging(false);
+        else if (p.type === "drop") {
+          setDragging(false);
+          void runImport(p.paths);
+        }
+      }),
+    ];
+    return () => unlisten.forEach((u) => void u.then((f) => f()));
+    // Registered once on purpose; runImport only touches refs and state setters.
+  }, []);
+
+  async function pick(directory: boolean) {
+    const chosen = await open(
+      directory
+        ? { directory: true, multiple: true, title: "Import a folder of schematics" }
+        : { multiple: true, title: "Import schematics", filters: [{ name: "Litematica schematic", extensions: ["litematic"] }] },
+    );
+    if (chosen) void runImport(Array.isArray(chosen) ? chosen : [chosen]);
+  }
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <h1>Schematic Vault</h1>
+        <span className="count">{items.length ? `${items.length.toLocaleString()} in library` : ""}</span>
+        <div className="actions">
+          <button type="button" onClick={() => pick(false)} disabled={importing}>
+            Import files
+          </button>
+          <button type="button" className="primary" onClick={() => pick(true)} disabled={importing}>
+            Import folder
+          </button>
+        </div>
+      </header>
+
+      {importing && (
+        <div className="progress" role="status">
+          <span>{progress ? `Importing ${progress.done} of ${progress.total}: ${progress.current}` : "Looking for schematics…"}</span>
+          <progress value={progress?.done ?? undefined} max={progress?.total || undefined} />
+        </div>
+      )}
+
+      <main className={selectedId ? "with-detail" : undefined}>
+        <section className="library" aria-label="Library">
+          {error ? (
+            <p className="empty">The library couldn't be loaded: {String(error)}</p>
+          ) : isPending ? null : items.length === 0 ? (
+            <div className="empty">
+              <h2>Your library is empty</h2>
+              <p>Drop .litematic files or a whole folder anywhere in this window, or use Import folder.</p>
+            </div>
+          ) : (
+            <LibraryTable items={items} selectedId={selectedId} onSelect={setSelectedId} />
+          )}
+        </section>
+        {selectedId && <DetailPanel id={selectedId} onClose={() => setSelectedId(null)} />}
+      </main>
+
+      {dragging && (
+        <div className="drop-overlay" aria-hidden="true">
+          <p>Drop to add to your library</p>
+        </div>
+      )}
+      {report && <ImportReport report={report} onClose={() => setReport(null)} />}
+    </div>
+  );
 }
