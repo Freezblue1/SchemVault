@@ -1,5 +1,7 @@
 pub mod litematic;
 pub mod mcversion;
+pub mod db;
+pub mod library;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
