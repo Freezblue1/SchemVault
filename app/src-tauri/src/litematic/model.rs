@@ -215,11 +215,12 @@ pub fn is_air(state: &BlockState) -> bool {
 /// Number of occurrences of each palette index in a region.
 pub fn palette_counts(region: &Region) -> Vec<u64> {
     let mut counts = vec![0u64; region.palette.len()];
-    for i in region.indices() {
+    let bits = codec::bits_for(region.palette.len());
+    codec::for_each(&region.block_states, bits, region.volume(), |i| {
         if let Some(c) = counts.get_mut(i as usize) {
             *c += 1;
         }
-    }
+    });
     counts
 }
 

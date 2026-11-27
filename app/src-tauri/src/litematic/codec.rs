@@ -11,20 +11,26 @@ pub fn bits_for(palette_len: usize) -> u32 {
 
 /// Unpack `count` entries of `bits` bits each. Missing longs read as zero.
 pub fn decode(longs: &[i64], bits: u32, count: usize) -> Vec<u32> {
+    let mut out = Vec::with_capacity(count);
+    for_each(longs, bits, count, |v| out.push(v));
+    out
+}
+
+/// Visit each entry without materialising the whole array (large regions hold
+/// tens of millions of entries).
+pub fn for_each(longs: &[i64], bits: u32, count: usize, mut f: impl FnMut(u32)) {
     let mask = (1u64 << bits) - 1;
     let word = |i: usize| longs.get(i).copied().unwrap_or(0) as u64;
-    (0..count)
-        .map(|i| {
-            let bit = i * bits as usize;
-            let (start, offset) = (bit / 64, (bit % 64) as u32);
-            let end = (bit + bits as usize - 1) / 64;
-            let mut v = word(start) >> offset;
-            if end != start {
-                v |= word(end) << (64 - offset);
-            }
-            (v & mask) as u32
-        })
-        .collect()
+    for i in 0..count {
+        let bit = i * bits as usize;
+        let (start, offset) = (bit / 64, (bit % 64) as u32);
+        let end = (bit + bits as usize - 1) / 64;
+        let mut v = word(start) >> offset;
+        if end != start {
+            v |= word(end) << (64 - offset);
+        }
+        f((v & mask) as u32);
+    }
 }
 
 /// Pack entries into longs; inverse of [`decode`]. Values must fit in `bits` bits.
