@@ -3,6 +3,7 @@
 mod categories;
 mod fields;
 mod filter;
+mod saved_filters;
 mod schematics;
 mod search;
 mod values;
@@ -19,6 +20,7 @@ pub use fields::{Field, FieldKind, FieldOption, FieldRepository, NewField, Sqlit
 pub use filter::{
     Builtins, CategoryFilter, Condition, FilterDefinition, QueryResult, Range, Sort, SortKey, VersionSpan,
 };
+pub use saved_filters::{SavedFilter, SavedFilterRepository, SqliteSavedFilterRepository};
 pub use values::{FieldValue, FieldValueEntry, ItemRate};
 pub use schematics::{
     HashMatch, Material, NewSchematic, SchematicDetail, SchematicEdit, SchematicRepository, SchematicSummary,
