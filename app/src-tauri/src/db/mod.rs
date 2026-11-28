@@ -26,7 +26,10 @@ pub enum DbError {
 pub type Result<T> = std::result::Result<T, DbError>;
 
 fn migrations() -> Migrations<'static> {
-    Migrations::new(vec![M::up(include_str!("../../migrations/0001_init.sql"))])
+    Migrations::new(vec![
+        M::up(include_str!("../../migrations/0001_init.sql")),
+        M::up(include_str!("../../migrations/0002_fields.sql")),
+    ])
 }
 
 /// Shared handle to the database connection.
@@ -56,12 +59,24 @@ impl Db {
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Live category names in display order. (Full category repository arrives in Phase 2.)
+    /// Live category names in display order.
     pub fn category_names(&self) -> Result<Vec<String>> {
         let conn = self.conn();
         let mut stmt = conn
             .prepare("SELECT name FROM categories WHERE deleted_at IS NULL ORDER BY sort_order")?;
         let names = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(names)
+    }
+
+    /// Live field names of the named category, in display order.
+    pub fn field_names(&self, category_name: &str) -> Result<Vec<String>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT f.name FROM fields f JOIN categories c ON c.id = f.category_id
+             WHERE c.name = ?1 AND c.deleted_at IS NULL AND f.deleted_at IS NULL
+             ORDER BY f.sort_order",
+        )?;
+        let names = stmt.query_map([category_name], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         Ok(names)
     }
 }
