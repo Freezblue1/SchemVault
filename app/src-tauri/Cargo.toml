@@ -32,6 +32,7 @@ thiserror = "2"
 base64 = "0.22"
 tempfile = "3"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+percent-encoding = "2"
 
 [dev-dependencies]
 

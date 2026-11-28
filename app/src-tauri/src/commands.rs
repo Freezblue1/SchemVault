@@ -55,8 +55,14 @@ pub async fn import_paths(app: AppHandle, state: State<'_, AppState>, paths: Vec
 }
 
 #[tauri::command]
-pub fn query_schematics(state: State<'_, AppState>, filter: FilterDefinition, sort: Sort) -> CmdResult<QueryResult> {
-    state.repo.query(&filter, &sort, &[]).map_err(err)
+pub fn query_schematics(
+    state: State<'_, AppState>,
+    filter: FilterDefinition,
+    sort: Sort,
+    include_fields: Option<Vec<String>>,
+) -> CmdResult<QueryResult> {
+    let include = include_fields.unwrap_or_default().iter().map(|s| id(s)).collect::<CmdResult<Vec<_>>>()?;
+    state.repo.query(&filter, &sort, &include).map_err(err)
 }
 
 #[tauri::command]

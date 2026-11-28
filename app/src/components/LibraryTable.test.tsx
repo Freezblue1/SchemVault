@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { LibraryTable } from "./LibraryTable";
 import type { SchematicSummary, Sort } from "../api/vault";
 
-const base = { hasPreview: false, categoryId: null, categoryName: null, favorite: false };
+const base = { hasPreview: false, categoryId: null, categoryName: null, favorite: false, fieldValues: [] };
 const items: SchematicSummary[] = [
   { ...base, id: "a", name: "Iron Farm", author: "FreshMelon43", mcVersion: "1.21", size: [99, 138, 173], blockCount: 84400, createdAt: "2026-11-27T10:00:00.000Z", categoryId: "farm", categoryName: "Farm" },
   { ...base, id: "b", name: "Cobble Farm", author: "justlukie", mcVersion: "1.17.1", size: [21, 25, 21], blockCount: 4752, createdAt: "2026-11-27T10:00:01.000Z", favorite: true },

@@ -5,6 +5,7 @@ pub mod import;
 pub mod library;
 pub mod litematic;
 pub mod mcversion;
+pub mod protocols;
 
 use std::sync::{Arc, RwLock};
 
@@ -17,6 +18,8 @@ use gamedata::ItemCatalog;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol("icon", protocols::icon)
+        .register_asynchronous_uri_scheme_protocol("preview", protocols::preview)
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
