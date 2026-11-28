@@ -3,6 +3,7 @@
 mod categories;
 mod fields;
 mod schematics;
+mod search;
 mod values;
 
 use std::path::Path;
@@ -62,6 +63,7 @@ impl Db {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         migrations().to_latest(&mut conn)?;
+        search::backfill(&conn)?;
         Ok(Db { conn: Arc::new(Mutex::new(conn)) })
     }
 

@@ -4,7 +4,7 @@ use rusqlite::{params, params_from_iter, Connection};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{clean_name, now, parse_id, Db, DbError, Result};
+use super::{clean_name, now, parse_id, search, Db, DbError, Result};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
@@ -296,10 +296,17 @@ impl FieldRepository for SqliteFieldRepository {
 
     fn delete(&self, id: Uuid) -> Result<()> {
         let ts = now();
-        require_updated(self.db.conn().execute(
+        let key = id.to_string();
+        let conn = self.db.conn();
+        require_updated(conn.execute(
             "UPDATE fields SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
-            params![ts, id.to_string()],
-        )?)
+            params![ts, key],
+        )?)?;
+        search::rebuild_where(
+            &conn,
+            "SELECT DISTINCT schematic_id FROM field_values WHERE field_id = ?1 AND deleted_at IS NULL",
+            &key,
+        )
     }
 
     fn add_option(
@@ -338,11 +345,14 @@ impl FieldRepository for SqliteFieldRepository {
 
     fn update_option(&self, id: Uuid, label: &str, color: Option<&str>, icon_item: Option<&str>) -> Result<()> {
         let label = clean_name(label)?;
-        require_updated(self.db.conn().execute(
+        let key = id.to_string();
+        let conn = self.db.conn();
+        require_updated(conn.execute(
             "UPDATE field_options SET label = ?1, color = ?2, icon_item = ?3, updated_at = ?4
              WHERE id = ?5 AND deleted_at IS NULL",
-            params![label, color, icon_item, now(), id.to_string()],
-        )?)
+            params![label, color, icon_item, now(), key],
+        )?)?;
+        search::rebuild_where(&conn, "SELECT DISTINCT schematic_id FROM field_values WHERE option_id = ?1 AND deleted_at IS NULL", &key)
     }
 
     fn reorder_options(&self, field_id: Uuid, ids: &[Uuid]) -> Result<()> {
@@ -362,9 +372,12 @@ impl FieldRepository for SqliteFieldRepository {
 
     fn delete_option(&self, id: Uuid) -> Result<()> {
         let ts = now();
-        require_updated(self.db.conn().execute(
+        let key = id.to_string();
+        let conn = self.db.conn();
+        require_updated(conn.execute(
             "UPDATE field_options SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
-            params![ts, id.to_string()],
-        )?)
+            params![ts, key],
+        )?)?;
+        search::rebuild_where(&conn, "SELECT DISTINCT schematic_id FROM field_values WHERE option_id = ?1 AND deleted_at IS NULL", &key)
     }
 }

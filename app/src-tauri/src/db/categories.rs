@@ -2,7 +2,7 @@ use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{clean_name, now, parse_id, Db, DbError, Result};
+use super::{clean_name, now, parse_id, search, Db, DbError, Result};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -119,6 +119,12 @@ impl CategoryRepository for SqliteCategoryRepository {
             params![ts, key],
         )?;
         tx.execute("UPDATE categories SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2", params![ts, key])?;
+        search::rebuild_where(
+            &tx,
+            "SELECT DISTINCT fv.schematic_id FROM field_values fv JOIN fields f ON f.id = fv.field_id
+             WHERE f.category_id = ?1 AND fv.deleted_at IS NULL",
+            &key,
+        )?;
         tx.commit()?;
         Ok(moved as u64)
     }

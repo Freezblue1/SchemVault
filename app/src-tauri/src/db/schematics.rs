@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use super::fields::{field_by_id, fields_for};
 use super::values::{self, FieldValue, FieldValueEntry};
+use super::search;
 use super::{clean_name, now, parse_id, Db, DbError, Result};
 
 /// Everything import knows about a new schematic; inserted in one transaction.
@@ -110,6 +111,8 @@ pub trait SchematicRepository: Send + Sync {
     /// Sets or clears (`None`, empty text or empty list) one field's value.
     fn set_field_value(&self, id: Uuid, field_id: Uuid, value: Option<&FieldValue>) -> Result<()>;
     fn set_favorite(&self, id: Uuid, favorite: bool) -> Result<()>;
+    /// Temporary until `query` exists (Phase 2 Task 6): ids matching a search, by name.
+    fn search(&self, query: &str) -> Result<Vec<Uuid>>;
 }
 
 #[derive(Clone)]
@@ -180,6 +183,7 @@ impl SchematicRepository for SqliteSchematicRepository {
                 params![Uuid::new_v4().to_string(), id.to_string(), png, ts],
             )?;
         }
+        search::rebuild(&tx, &id.to_string())?;
         tx.commit()?;
         Ok(id)
     }
@@ -338,6 +342,7 @@ impl SchematicRepository for SqliteSchematicRepository {
         if n == 0 {
             return Err(DbError::NotFound);
         }
+        search::rebuild(&conn, &id.to_string())?;
         Ok(())
     }
 
@@ -355,6 +360,7 @@ impl SchematicRepository for SqliteSchematicRepository {
             return Err(DbError::NotFound);
         }
         values::write(&tx, &key, &field, value, &ts)?;
+        search::rebuild(&tx, &key)?;
         tx.commit()?;
         Ok(())
     }
@@ -368,5 +374,18 @@ impl SchematicRepository for SqliteSchematicRepository {
             return Err(DbError::NotFound);
         }
         Ok(())
+    }
+
+    fn search(&self, query: &str) -> Result<Vec<Uuid>> {
+        let conn = self.db.conn();
+        let (clause, args) = search::where_clause(query).unwrap_or_else(|| ("1 = 1".into(), Vec::new()));
+        let mut stmt = conn.prepare(&format!(
+            "SELECT s.id FROM schematics s JOIN search_text st ON st.schematic_id = s.id
+             WHERE s.deleted_at IS NULL AND {clause} ORDER BY s.name"
+        ))?;
+        let ids = stmt
+            .query_map(rusqlite::params_from_iter(args.iter()), |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        ids.into_iter().map(parse_id).collect()
     }
 }
