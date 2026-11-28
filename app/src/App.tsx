@@ -4,6 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   importPaths,
+  listAllFields,
   listCategories,
   listFields,
   listVersionChoices,
@@ -18,6 +19,9 @@ import {
 } from "./api/vault";
 import { activeCount, emptyFilter } from "./filters";
 import { LibraryTable } from "./components/LibraryTable";
+import { LibraryGrid } from "./components/LibraryGrid";
+import { SortMenu } from "./components/SortMenu";
+import { loadView, saveView, type View } from "./viewPrefs";
 import { DetailPanel } from "./components/DetailPanel";
 import { ImportReport } from "./components/ImportReport";
 import { FilterPanel } from "./components/FilterPanel";
@@ -29,18 +33,31 @@ export default function App() {
   const [filter, setFilter] = useState<FilterDefinition>(emptyFilter);
   const [sort, setSort] = useState<Sort>({ key: "createdAt", desc: false });
   const [searchText, setSearchText] = useState("");
-  const { data, isPending, error } = useQuery({
-    queryKey: ["schematics", filter, sort],
-    queryFn: () => querySchematics(filter, sort),
-    placeholderData: keepPreviousData,
-  });
-  const items = data?.items ?? [];
+  const [view, setViewState] = useState<View>(loadView);
+  const setView = (v: View) => {
+    setViewState(v);
+    saveView(v);
+  };
   const [showFilters, setShowFilters] = useState(true);
   const { data: categories = [], isSuccess: categoriesLoaded } = useQuery({ queryKey: ["categories"], queryFn: listCategories });
   const [managing, setManaging] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const fieldCategory = filter.category && filter.category !== "none" ? filter.category : null;
   const { data: fields = [] } = useQuery({ queryKey: ["fields", fieldCategory], queryFn: () => listFields(fieldCategory) });
+  // With no category chosen, cards still show each schematic's own category's tags.
+  const { data: allFields = [] } = useQuery({
+    queryKey: ["fields", "all"],
+    queryFn: listAllFields,
+    enabled: view === "grid" && !fieldCategory,
+  });
+  const chipFields = (fieldCategory ? fields : allFields).filter((f) => f.kind === "tags" || f.kind === "single_choice");
+  const includeFields = view === "grid" ? chipFields.map((f) => f.id) : [];
+  const { data, isPending, error } = useQuery({
+    queryKey: ["schematics", filter, sort, includeFields],
+    queryFn: () => querySchematics(filter, sort, includeFields),
+    placeholderData: keepPreviousData,
+  });
+  const items = data?.items ?? [];
   const { data: versions = [] } = useQuery({ queryKey: ["versions"], queryFn: listVersionChoices, staleTime: Infinity });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -160,6 +177,14 @@ export default function App() {
         >
           Filters{activeCount(filter) > 0 ? ` (${activeCount(filter)})` : ""}
         </button>
+        <div className="view-toggle" role="group" aria-label="View">
+          <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>
+            List
+          </button>
+          <button type="button" aria-pressed={view === "grid"} onClick={() => setView("grid")}>
+            Grid
+          </button>
+        </div>
         <SavedFilters current={{ ...filter, search: searchText }} onApply={applyFilter} />
         <span className="count">
           {items.length ? `${items.length.toLocaleString()} ${filtering ? "shown" : "in library"}` : ""}
@@ -218,6 +243,19 @@ export default function App() {
               <h2>Your library is empty</h2>
               <p>Drop .litematic files or a whole folder anywhere in this window, or use Import folder.</p>
             </div>
+          ) : view === "grid" ? (
+            <>
+              <div className="grid-toolbar">
+                <SortMenu sort={sort} fields={fields} onChange={setSort} />
+              </div>
+              <LibraryGrid
+                items={items}
+                fields={chipFields}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                onToggleFavorite={(id, fav) => void toggleFavorite(id, fav)}
+              />
+            </>
           ) : (
             <LibraryTable
               items={items}
