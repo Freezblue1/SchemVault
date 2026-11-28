@@ -34,7 +34,9 @@ pub fn icon<R: Runtime>(ctx: UriSchemeContext<'_, R>, req: Request<Vec<u8>>, res
     let key = path_key(req.uri().path());
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let png = state.items.read().unwrap_or_else(|e| e.into_inner()).icon_png(&key);
+        // Icons shown right at startup would otherwise miss while the game jar is still loading.
+        state.items.wait_ready(std::time::Duration::from_secs(15));
+        let png = state.items.read().icon_png(&key);
         responder.respond(png_response(png));
     });
 }

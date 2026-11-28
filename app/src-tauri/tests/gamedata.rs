@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use schematic_vault_lib::gamedata::{find_client_jar, ItemCatalog};
+use schematic_vault_lib::gamedata::{find_client_jar, ItemCatalog, SharedCatalog};
 use zip::write::SimpleFileOptions;
 
 /// A tiny stand-in for a client jar: three item definitions and an English lang file.
@@ -190,4 +190,36 @@ fn real_jar_icon_coverage() {
     let missing: Vec<_> = all.iter().filter(|i| c.icon_png(&i.id).is_none()).map(|i| i.id.as_str()).collect();
     println!("{} of {} items have an icon; missing: {:?}", all.len() - missing.len(), all.len(), missing);
     assert!(missing.len() * 10 < all.len(), "more than 10% of items have no icon");
+}
+
+#[test]
+fn shared_catalog_waits_for_loading() {
+    use std::sync::Arc;
+    use std::time::Duration;
+    let shared = Arc::new(SharedCatalog::new());
+    assert!(shared.read().icon_png("iron_ingot").is_none());
+    let loader = shared.clone();
+    let t = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        let (dir, c) = icon_catalog();
+        loader.finish(Some(c));
+        dir
+    });
+    assert!(shared.wait_ready(Duration::from_secs(5)));
+    assert_eq!(shared.read().icon_png("iron_ingot").as_deref(), Some(&b"IRON"[..]));
+    drop(t.join().unwrap());
+}
+
+#[test]
+fn shared_catalog_wait_times_out() {
+    let shared = SharedCatalog::new();
+    assert!(!shared.wait_ready(std::time::Duration::from_millis(20)));
+}
+
+#[test]
+fn shared_catalog_ready_without_a_jar() {
+    let shared = SharedCatalog::new();
+    shared.finish(None);
+    assert!(shared.wait_ready(std::time::Duration::ZERO));
+    assert!(shared.read().search("iron", 10).is_empty());
 }

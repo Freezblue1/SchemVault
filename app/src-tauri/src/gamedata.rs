@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex, RwLock, RwLockReadGuard};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -218,6 +219,44 @@ impl ItemCatalog {
             .collect();
         hits.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.name.cmp(&b.1.name)));
         hits.into_iter().take(limit).map(|(_, it)| it.clone()).collect()
+    }
+}
+
+/// The catalog as the app holds it: empty until the background load finishes, which icon
+/// requests can wait for so icons shown right at startup don't miss.
+#[derive(Debug, Default)]
+pub struct SharedCatalog {
+    catalog: RwLock<ItemCatalog>,
+    ready: Mutex<bool>,
+    loaded: Condvar,
+}
+
+impl SharedCatalog {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn read(&self) -> RwLockReadGuard<'_, ItemCatalog> {
+        self.catalog.read().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Ends loading, with the loaded catalog or `None` when no game jar was found.
+    pub fn finish(&self, catalog: Option<ItemCatalog>) {
+        if let Some(c) = catalog {
+            *self.catalog.write().unwrap_or_else(|e| e.into_inner()) = c;
+        }
+        *self.ready.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        self.loaded.notify_all();
+    }
+
+    /// Waits up to `timeout` for loading to finish; true when it has.
+    pub fn wait_ready(&self, timeout: Duration) -> bool {
+        let ready = self.ready.lock().unwrap_or_else(|e| e.into_inner());
+        let (ready, _) = self
+            .loaded
+            .wait_timeout_while(ready, timeout, |r| !*r)
+            .unwrap_or_else(|e| e.into_inner());
+        *ready
     }
 }
 

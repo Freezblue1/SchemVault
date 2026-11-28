@@ -1,7 +1,7 @@
 //! Tauri command handlers. Thin: no SQL or file logic lives here.
 
 use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
@@ -11,7 +11,7 @@ use crate::db::{
     QueryResult, SavedFilter, SavedFilterRepository, SchematicDetail, SchematicEdit, SchematicRepository, Sort,
     SqliteCategoryRepository, SqliteFieldRepository, SqliteSavedFilterRepository, SqliteSchematicRepository,
 };
-use crate::gamedata::{ItemCatalog, ItemInfo};
+use crate::gamedata::{ItemInfo, SharedCatalog};
 use crate::import::{self, ImportReport};
 use crate::library::FileStore;
 use crate::mcversion::{version_choices, VersionChoice};
@@ -23,7 +23,7 @@ pub struct AppState {
     pub saved_filters: SqliteSavedFilterRepository,
     pub store: FileStore,
     /// Filled in the background at startup; empty until then or when no game jar is found.
-    pub items: Arc<RwLock<ItemCatalog>>,
+    pub items: Arc<SharedCatalog>,
 }
 
 pub const IMPORT_PROGRESS_EVENT: &str = "import://progress";
@@ -226,6 +226,6 @@ pub fn list_version_choices() -> Vec<VersionChoice> {
 
 #[tauri::command]
 pub fn search_items(state: State<'_, AppState>, query: String, limit: Option<usize>) -> Vec<ItemInfo> {
-    let items = state.items.read().unwrap_or_else(|e| e.into_inner());
+    let items = state.items.read();
     items.search(&query, limit.unwrap_or(20).min(200))
 }
