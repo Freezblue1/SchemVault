@@ -60,6 +60,103 @@ fn empty_catalog_finds_nothing() {
     assert!(ItemCatalog::empty().search("iron", 10).is_empty());
 }
 
+/// A jar laid out like the real one for icon lookups. Every texture holds a distinct byte string
+/// so tests can tell which file was chosen.
+fn icon_jar(path: &Path) {
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+    let opts = SimpleFileOptions::default();
+    let files: &[(&str, &str)] = &[
+        // A flat item: item model → generated parent → layer0.
+        ("items/iron_ingot.json", r#"{"model":{"type":"minecraft:model","model":"minecraft:item/iron_ingot"}}"#),
+        ("models/item/iron_ingot.json", r#"{"parent":"minecraft:item/generated","textures":{"layer0":"minecraft:item/iron_ingot"}}"#),
+        ("models/item/generated.json", r#"{"parent":"builtin/generated"}"#),
+        ("textures/item/iron_ingot.png", "IRON"),
+        // A block item: textures come from the parent chain through #references.
+        ("items/oak_stairs.json", r#"{"model":{"type":"minecraft:model","model":"minecraft:block/oak_stairs"}}"#),
+        ("models/block/oak_stairs.json", r#"{"parent":"minecraft:block/stairs","textures":{"bottom":"minecraft:block/oak_planks"}}"#),
+        ("models/block/stairs.json", r##"{"parent":"block/block","textures":{"side":"#bottom","particle":"#side"}}"##),
+        ("models/block/block.json", r#"{"display":{}}"#),
+        ("textures/block/oak_planks.png", "PLANKS"),
+        ("textures/item/oak_stairs.png", "WRONG"),
+        // A model chosen by game state: the first plain model inside wins.
+        (
+            "items/clock.json",
+            r#"{"model":{"type":"minecraft:select","property":"minecraft:context_dimension","cases":[{"when":"minecraft:overworld","model":{"type":"minecraft:range_dispatch","property":"minecraft:time","entries":[{"threshold":0.0,"model":{"type":"minecraft:model","model":"minecraft:item/clock_00"}}]}}],"fallback":{"type":"minecraft:model","model":"minecraft:item/clock_01"}}}"#,
+        ),
+        ("models/item/clock_00.json", r#"{"parent":"item/generated","textures":{"layer0":"item/clock_00"}}"#),
+        ("textures/item/clock_00.png", "CLOCK00"),
+        ("textures/item/clock_01.png", "CLOCK01"),
+        // Drawn by special code, with no texture to point at.
+        (
+            "items/chest.json",
+            r#"{"model":{"type":"minecraft:special","base":"minecraft:item/chest","model":{"type":"minecraft:chest","texture":"minecraft:normal"}}}"#,
+        ),
+        // No item definition at all: found by texture name.
+        ("textures/block/melon_top.png", "MELON_TOP"),
+        ("textures/block/melon_side.png", "MELON_SIDE"),
+    ];
+    for (name, body) in files {
+        zip.start_file(format!("assets/minecraft/{name}"), opts).unwrap();
+        zip.write_all(body.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
+}
+
+fn icon_catalog() -> (tempfile::TempDir, ItemCatalog) {
+    let dir = tempfile::tempdir().unwrap();
+    let jar = dir.path().join("26.2.jar");
+    icon_jar(&jar);
+    let c = ItemCatalog::from_jar(&jar).unwrap();
+    (dir, c)
+}
+
+#[test]
+fn icon_from_generated_item_model() {
+    let (_d, c) = icon_catalog();
+    assert_eq!(c.icon_png("minecraft:iron_ingot").as_deref(), Some(&b"IRON"[..]));
+}
+
+#[test]
+fn icon_from_block_model_parent_chain() {
+    let (_d, c) = icon_catalog();
+    assert_eq!(c.icon_png("minecraft:oak_stairs").as_deref(), Some(&b"PLANKS"[..]));
+}
+
+#[test]
+fn icon_from_select_model() {
+    let (_d, c) = icon_catalog();
+    assert_eq!(c.icon_png("minecraft:clock").as_deref(), Some(&b"CLOCK00"[..]));
+}
+
+#[test]
+fn icon_falls_back_to_texture_names() {
+    let (_d, c) = icon_catalog();
+    assert_eq!(c.icon_png("minecraft:melon").as_deref(), Some(&b"MELON_SIDE"[..]));
+}
+
+#[test]
+fn special_renderer_without_texture_is_none() {
+    let (_d, c) = icon_catalog();
+    assert_eq!(c.icon_png("minecraft:chest"), None);
+}
+
+#[test]
+fn unknown_icon_is_none() {
+    let (_d, c) = icon_catalog();
+    assert_eq!(c.icon_png("minecraft:no_such_item"), None);
+    assert_eq!(c.icon_png("../../etc/passwd"), None);
+    assert_eq!(c.icon_png(""), None);
+    assert_eq!(ItemCatalog::empty().icon_png("minecraft:iron_ingot"), None);
+}
+
+#[test]
+fn namespace_prefix_is_optional() {
+    let (_d, c) = icon_catalog();
+    assert_eq!(c.icon_png("iron_ingot").as_deref(), Some(&b"IRON"[..]));
+    // A second lookup is served from the cache and gives the same bytes.
+    assert_eq!(c.icon_png("iron_ingot").as_deref(), Some(&b"IRON"[..]));
+}
+
 fn version_dir(root: &Path, name: &str) {
     let d = root.join(name);
     std::fs::create_dir_all(&d).unwrap();
@@ -81,4 +178,16 @@ fn missing_jar_is_none() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(root.path().join("1.21")).unwrap(); // folder without a jar
     assert_eq!(find_client_jar(&[root.path().to_path_buf()]), None);
+}
+
+/// Opt-in check against the installed game: `cargo test --test gamedata -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn real_jar_icon_coverage() {
+    let Some(jar) = find_client_jar(&schematic_vault_lib::gamedata::default_roots()) else { return };
+    let c = ItemCatalog::from_jar(&jar).unwrap();
+    let all = c.search("", 100_000);
+    let missing: Vec<_> = all.iter().filter(|i| c.icon_png(&i.id).is_none()).map(|i| i.id.as_str()).collect();
+    println!("{} of {} items have an icon; missing: {:?}", all.len() - missing.len(), all.len(), missing);
+    assert!(missing.len() * 10 < all.len(), "more than 10% of items have no icon");
 }
