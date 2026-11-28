@@ -1,4 +1,4 @@
-// Typed wrappers around the Rust backend's Tauri commands.
+// Typed wrappers around the Rust backend's Tauri commands. Shapes mirror the Rust types (camelCase).
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
@@ -13,6 +13,9 @@ export interface SchematicSummary {
   blockCount: number;
   hasPreview: boolean;
   createdAt: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  favorite: boolean;
 }
 
 export interface Material {
@@ -25,8 +28,6 @@ export interface SchematicDetail extends SchematicSummary {
   description: string;
   notes: string;
   sourceUrl: string;
-  favorite: boolean;
-  categoryId: string | null;
   litematicVersion: number;
   mcDataVersion: number;
   regionCount: number;
@@ -36,7 +37,174 @@ export interface SchematicDetail extends SchematicSummary {
   sha256: string;
   materials: Material[];
   previewPngBase64: string | null;
+  fieldValues: FieldValueEntry[];
 }
+
+export interface SchematicEdit {
+  name: string;
+  categoryId: string | null;
+  description: string;
+  author: string;
+  sourceUrl: string;
+  notes: string;
+  favorite: boolean;
+}
+
+// ---- Categories and fields ----
+
+export interface Category {
+  id: string;
+  name: string;
+  sortOrder: number;
+  schematicCount: number;
+}
+
+export type FieldKind =
+  | "text"
+  | "number"
+  | "number_range"
+  | "boolean"
+  | "single_choice"
+  | "tags"
+  | "items_with_rates"
+  | "version_range";
+
+export interface FieldConfig {
+  min?: number;
+  max?: number;
+  step?: number;
+  unit?: string;
+  long?: boolean;
+}
+
+export interface FieldOption {
+  id: string;
+  label: string;
+  color: string | null;
+  iconItem: string | null;
+  sortOrder: number;
+}
+
+export interface Field {
+  id: string;
+  categoryId: string | null;
+  name: string;
+  kind: FieldKind;
+  sortOrder: number;
+  config: FieldConfig;
+  options: FieldOption[];
+}
+
+export interface NewField {
+  categoryId: string | null;
+  name: string;
+  kind: FieldKind;
+  config?: FieldConfig;
+}
+
+export interface ItemRate {
+  itemId: string;
+  rate: number | null;
+}
+
+export type FieldValue =
+  | { kind: "text"; value: string }
+  | { kind: "number"; value: number }
+  | { kind: "number_range"; value: { min: number; max: number } }
+  | { kind: "boolean"; value: boolean }
+  | { kind: "single_choice"; value: string }
+  | { kind: "tags"; value: string[] }
+  | { kind: "items_with_rates"; value: ItemRate[] }
+  | { kind: "version_range"; value: { from: string; to: string | null } };
+
+export interface FieldValueEntry {
+  fieldId: string;
+  value: FieldValue;
+}
+
+// ---- Filters ----
+
+export interface Range {
+  min: number | null;
+  max: number | null;
+}
+
+export interface VersionSpan {
+  from: string | null;
+  to: string | null;
+}
+
+export interface Builtins {
+  favorite: boolean | null;
+  sizeX: Range;
+  sizeY: Range;
+  sizeZ: Range;
+  blockCount: Range;
+  madeIn: VersionSpan | null;
+}
+
+export interface Condition {
+  fieldId: string;
+  text: string | null;
+  range: Range | null;
+  boolean: boolean | null;
+  options: string[];
+  items: string[];
+  minRate: number | null;
+}
+
+/** `null` = all categories, `"none"` = no category, otherwise a category id. */
+export type CategoryFilter = null | "none" | string;
+
+export interface FilterDefinition {
+  category: CategoryFilter;
+  search: string;
+  compatibleWith: string | null;
+  builtins: Builtins;
+  conditions: Condition[];
+  /** Restricts to these schematics; never saved. */
+  ids?: string[] | null;
+}
+
+export type SortKey =
+  | "name"
+  | "category"
+  | "author"
+  | "mcVersion"
+  | "volume"
+  | "blockCount"
+  | "createdAt"
+  | { field: string };
+
+export interface Sort {
+  key: SortKey;
+  desc: boolean;
+}
+
+export interface QueryResult {
+  items: SchematicSummary[];
+  droppedConditions: string[];
+}
+
+export interface SavedFilter {
+  id: string;
+  name: string;
+  definition: FilterDefinition;
+  sortOrder: number;
+}
+
+export interface VersionChoice {
+  label: string;
+  dataVersion: number;
+  isLine: boolean;
+}
+
+export interface ItemInfo {
+  id: string;
+  name: string;
+}
+
+// ---- Import ----
 
 export interface ImportProgress {
   done: number;
@@ -51,11 +219,46 @@ export interface ImportReport {
   failed: { path: string; reason: string }[];
 }
 
-export const listSchematics = () => invoke<SchematicSummary[]>("list_schematics");
+// ---- Commands ----
 
+export const querySchematics = (filter: FilterDefinition, sort: Sort) =>
+  invoke<QueryResult>("query_schematics", { filter, sort });
 export const getSchematic = (id: string) => invoke<SchematicDetail | null>("get_schematic", { id });
+export const updateSchematic = (id: string, edit: SchematicEdit) => invoke<void>("update_schematic", { id, edit });
+export const setFieldValue = (schematicId: string, fieldId: string, value: FieldValue | null) =>
+  invoke<void>("set_field_value", { schematicId, fieldId, value });
+export const setFavorite = (id: string, favorite: boolean) => invoke<void>("set_favorite", { id, favorite });
+export const deleteSchematic = (id: string) => invoke<void>("delete_schematic", { id });
+
+export const listCategories = () => invoke<Category[]>("list_categories");
+export const createCategory = (name: string) => invoke<Category>("create_category", { name });
+export const renameCategory = (id: string, name: string) => invoke<void>("rename_category", { id, name });
+export const reorderCategories = (ids: string[]) => invoke<void>("reorder_categories", { ids });
+export const deleteCategory = (id: string) => invoke<number>("delete_category", { id });
+
+export const listFields = (categoryId: string | null) => invoke<Field[]>("list_fields", { categoryId });
+export const listAllFields = () => invoke<Field[]>("list_all_fields");
+export const createField = (field: NewField) => invoke<Field>("create_field", { field });
+export const renameField = (id: string, name: string) => invoke<void>("rename_field", { id, name });
+export const updateFieldConfig = (id: string, config: FieldConfig) => invoke<void>("update_field_config", { id, config });
+export const reorderFields = (ids: string[]) => invoke<void>("reorder_fields", { ids });
+export const deleteField = (id: string) => invoke<void>("delete_field", { id });
+export const addOption = (fieldId: string, label: string, color: string | null = null, iconItem: string | null = null) =>
+  invoke<FieldOption>("add_option", { fieldId, label, color, iconItem });
+export const updateOption = (id: string, label: string, color: string | null, iconItem: string | null) =>
+  invoke<void>("update_option", { id, label, color, iconItem });
+export const reorderOptions = (fieldId: string, ids: string[]) => invoke<void>("reorder_options", { fieldId, ids });
+export const deleteOption = (id: string) => invoke<void>("delete_option", { id });
+
+export const listSavedFilters = () => invoke<SavedFilter[]>("list_saved_filters");
+export const saveFilter = (name: string, definition: FilterDefinition) =>
+  invoke<SavedFilter>("save_filter", { name, definition });
+export const renameSavedFilter = (id: string, name: string) => invoke<void>("rename_saved_filter", { id, name });
+export const deleteSavedFilter = (id: string) => invoke<void>("delete_saved_filter", { id });
+
+export const listVersionChoices = () => invoke<VersionChoice[]>("list_version_choices");
+export const searchItems = (query: string, limit = 20) => invoke<ItemInfo[]>("search_items", { query, limit });
 
 export const importPaths = (paths: string[]) => invoke<ImportReport>("import_paths", { paths });
-
 export const onImportProgress = (cb: (p: ImportProgress) => void): Promise<UnlistenFn> =>
   listen<ImportProgress>("import://progress", (e) => cb(e.payload));

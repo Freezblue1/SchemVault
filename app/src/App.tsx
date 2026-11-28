@@ -1,15 +1,33 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
-import { importPaths, listSchematics, onImportProgress, type ImportProgress, type ImportReport as Report } from "./api/vault";
+import {
+  importPaths,
+  onImportProgress,
+  querySchematics,
+  setFavorite,
+  type FilterDefinition,
+  type ImportProgress,
+  type ImportReport as Report,
+  type Sort,
+} from "./api/vault";
+import { activeCount, emptyFilter } from "./filters";
 import { LibraryTable } from "./components/LibraryTable";
 import { DetailPanel } from "./components/DetailPanel";
 import { ImportReport } from "./components/ImportReport";
 
 export default function App() {
   const queryClient = useQueryClient();
-  const { data: items = [], isPending, error } = useQuery({ queryKey: ["schematics"], queryFn: listSchematics });
+  const [filter, setFilter] = useState<FilterDefinition>(emptyFilter);
+  const [sort, setSort] = useState<Sort>({ key: "createdAt", desc: false });
+  const [searchText, setSearchText] = useState("");
+  const { data, isPending, error } = useQuery({
+    queryKey: ["schematics", filter, sort],
+    queryFn: () => querySchematics(filter, sort),
+    placeholderData: keepPreviousData,
+  });
+  const items = data?.items ?? [];
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState<ImportProgress | null>(null);
@@ -17,6 +35,14 @@ export default function App() {
   const [report, setReport] = useState<Report | null>(null);
   // Read by the drag-drop listener, which is registered once and would see stale state.
   const busy = useRef(false);
+
+  // Debounce typing into the search box.
+  useEffect(() => {
+    const t = setTimeout(() => setFilter((f) => (f.search === searchText ? f : { ...f, search: searchText })), 200);
+    return () => clearTimeout(t);
+  }, [searchText]);
+
+  const filtering = filter.category !== null || activeCount(filter) > 0;
 
   async function runImport(paths: string[]) {
     if (!paths.length || busy.current) return;
@@ -63,11 +89,34 @@ export default function App() {
     if (chosen) void runImport(Array.isArray(chosen) ? chosen : [chosen]);
   }
 
+  async function toggleFavorite(id: string, favorite: boolean) {
+    await setFavorite(id, favorite);
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["schematics"] }),
+      queryClient.invalidateQueries({ queryKey: ["schematic", id] }),
+    ]);
+  }
+
+  function clearFilters() {
+    setSearchText("");
+    setFilter(emptyFilter());
+  }
+
   return (
     <div className="app">
       <header className="topbar">
         <h1>Schematic Vault</h1>
-        <span className="count">{items.length ? `${items.length.toLocaleString()} in library` : ""}</span>
+        <input
+          type="search"
+          className="search"
+          placeholder="Search names, notes, tags, items…"
+          aria-label="Search the library"
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+        />
+        <span className="count">
+          {items.length ? `${items.length.toLocaleString()} ${filtering ? "shown" : "in library"}` : ""}
+        </span>
         <div className="actions">
           <button type="button" onClick={() => pick(false)} disabled={importing}>
             Import files
@@ -89,13 +138,28 @@ export default function App() {
         <section className="library" aria-label="Library">
           {error ? (
             <p className="empty">The library couldn't be loaded: {String(error)}</p>
-          ) : isPending ? null : items.length === 0 ? (
+          ) : isPending ? null : items.length === 0 && filtering ? (
+            <div className="empty">
+              <h2>No schematics match</h2>
+              <p>Try fewer filters or a different search.</p>
+              <button type="button" className="link-button" onClick={clearFilters}>
+                Clear filters
+              </button>
+            </div>
+          ) : items.length === 0 ? (
             <div className="empty">
               <h2>Your library is empty</h2>
               <p>Drop .litematic files or a whole folder anywhere in this window, or use Import folder.</p>
             </div>
           ) : (
-            <LibraryTable items={items} selectedId={selectedId} onSelect={setSelectedId} />
+            <LibraryTable
+              items={items}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              sort={sort}
+              onSortChange={setSort}
+              onToggleFavorite={(id, fav) => void toggleFavorite(id, fav)}
+            />
           )}
         </section>
         {selectedId && <DetailPanel id={selectedId} onClose={() => setSelectedId(null)} />}

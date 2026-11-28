@@ -1,11 +1,11 @@
-import { useMemo, useState } from "react";
-import type { SchematicSummary } from "../api/vault";
-import { formatSize, compareVersions } from "../format";
+import type { SchematicSummary, Sort, SortKey } from "../api/vault";
+import { formatSize } from "../format";
 
-type SortKey = "name" | "author" | "mcVersion" | "volume" | "blockCount" | "createdAt";
+type BuiltinKey = Exclude<SortKey, { field: string }>;
 
-const COLUMNS: { key: SortKey; label: string; numeric?: boolean }[] = [
+const COLUMNS: { key: BuiltinKey; label: string; numeric?: boolean }[] = [
   { key: "name", label: "Name" },
+  { key: "category", label: "Category" },
   { key: "author", label: "Author" },
   { key: "mcVersion", label: "Version" },
   { key: "volume", label: "Size", numeric: true },
@@ -13,54 +13,39 @@ const COLUMNS: { key: SortKey; label: string; numeric?: boolean }[] = [
   { key: "createdAt", label: "Added" },
 ];
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-
-function compare(a: SchematicSummary, b: SchematicSummary, key: SortKey): number {
-  switch (key) {
-    case "volume":
-      return a.size[0] * a.size[1] * a.size[2] - b.size[0] * b.size[1] * b.size[2];
-    case "blockCount":
-      return a.blockCount - b.blockCount;
-    case "mcVersion":
-      return compareVersions(a.mcVersion, b.mcVersion);
-    default:
-      return collator.compare(a[key], b[key]);
-  }
-}
-
 interface Props {
+  /** Already filtered and sorted by the backend. */
   items: SchematicSummary[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  sort: Sort;
+  onSortChange: (sort: Sort) => void;
+  onToggleFavorite: (id: string, favorite: boolean) => void;
 }
 
-export function LibraryTable({ items, selectedId, onSelect }: Props) {
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
-
-  const rows = useMemo(() => {
-    if (!sort) return items;
-    return [...items].sort((a, b) => compare(a, b, sort.key) * sort.dir);
-  }, [items, sort]);
-
-  const toggle = (key: SortKey) =>
-    setSort((s) => (s?.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
+export function LibraryTable({ items, selectedId, onSelect, sort, onSortChange, onToggleFavorite }: Props) {
+  const toggle = (key: BuiltinKey) =>
+    onSortChange(sort.key === key ? { key, desc: !sort.desc } : { key, desc: false });
 
   return (
     <table className="library-table">
       <thead>
         <tr>
+          <th className="fav-col">
+            <span className="visually-hidden">Favorite</span>
+          </th>
           {COLUMNS.map((c) => {
-            const active = sort?.key === c.key;
+            const active = sort.key === c.key;
             return (
               <th
                 key={c.key}
                 className={c.numeric ? "num" : undefined}
-                aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
+                aria-sort={active ? (sort.desc ? "descending" : "ascending") : "none"}
               >
                 <button type="button" onClick={() => toggle(c.key)}>
                   {c.label}
                   <span className="sort-mark" aria-hidden="true">
-                    {active ? (sort.dir === 1 ? "▲" : "▼") : ""}
+                    {active ? (sort.desc ? "▼" : "▲") : ""}
                   </span>
                 </button>
               </th>
@@ -69,20 +54,35 @@ export function LibraryTable({ items, selectedId, onSelect }: Props) {
         </tr>
       </thead>
       <tbody>
-        {rows.map((s) => (
+        {items.map((s) => (
           <tr
             key={s.id}
             aria-selected={s.id === selectedId}
             tabIndex={0}
             onClick={() => onSelect(s.id)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
+              if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
                 e.preventDefault();
                 onSelect(s.id);
               }
             }}
           >
+            <td className="fav-col">
+              <button
+                type="button"
+                className="star"
+                aria-label={`Favorite ${s.name}`}
+                aria-pressed={s.favorite}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleFavorite(s.id, !s.favorite);
+                }}
+              >
+                {s.favorite ? "★" : "☆"}
+              </button>
+            </td>
             <td className="name">{s.name}</td>
+            <td className={s.categoryName ? undefined : "muted"}>{s.categoryName ?? "No category"}</td>
             <td>{s.author}</td>
             <td>{s.mcVersion}</td>
             <td className="num">{formatSize(s.size)}</td>
