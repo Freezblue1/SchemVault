@@ -1,7 +1,7 @@
 mod common;
 
 use common::{repos, sample};
-use schematic_vault_lib::db::{CategoryRepository, SchematicRepository};
+use schematic_vault_lib::db::{CategoryRepository, SchematicEdit, SchematicRepository};
 
 #[test]
 fn lists_seeded_categories_with_counts() {
@@ -39,8 +39,19 @@ fn delete_moves_schematics_to_no_category() {
     let c = r.categories.create("Temp").unwrap();
     let a = r.schematics.insert_imported(&sample("a")).unwrap();
     let b = r.schematics.insert_imported(&sample("b")).unwrap();
-    r.schematics.set_category(a, Some(c.id)).unwrap();
-    r.schematics.set_category(b, Some(c.id)).unwrap();
+    for id in [a, b] {
+        let d = r.schematics.get(id).unwrap().unwrap();
+        let edit = SchematicEdit {
+            name: d.name,
+            category_id: Some(c.id),
+            description: d.description,
+            author: d.author,
+            source_url: d.source_url,
+            notes: d.notes,
+            favorite: d.favorite,
+        };
+        r.schematics.update(id, &edit).unwrap();
+    }
     assert_eq!(r.categories.list().unwrap().last().unwrap().schematic_count, 2);
     assert_eq!(r.categories.delete(c.id).unwrap(), 2);
     assert_eq!(r.schematics.get(a).unwrap().unwrap().category_id, None);

@@ -182,6 +182,32 @@ pub(crate) fn load_fields(
     Ok(fields)
 }
 
+/// That category's live fields, then the all-category ones. `None` → all-category fields only.
+pub(crate) fn fields_for(conn: &Connection, category: Option<Uuid>) -> Result<Vec<Field>> {
+    match category {
+        Some(c) => {
+            let key = c.to_string();
+            load_fields(
+                conn,
+                "WHERE f.deleted_at IS NULL AND (f.category_id = ?1 OR f.category_id IS NULL)
+                 ORDER BY f.category_id IS NULL, f.sort_order, f.name",
+                &[&key],
+            )
+        }
+        None => load_fields(
+            conn,
+            "WHERE f.deleted_at IS NULL AND f.category_id IS NULL ORDER BY f.sort_order, f.name",
+            &[],
+        ),
+    }
+}
+
+/// A live field by id.
+pub(crate) fn field_by_id(conn: &Connection, id: Uuid) -> Result<Option<Field>> {
+    let key = id.to_string();
+    Ok(load_fields(conn, "WHERE f.id = ?1 AND f.deleted_at IS NULL", &[&key])?.into_iter().next())
+}
+
 fn normalize_label(s: &str) -> String {
     s.trim().to_lowercase()
 }
@@ -196,30 +222,13 @@ fn require_updated(n: usize) -> Result<()> {
 
 impl SqliteFieldRepository {
     fn get_with(conn: &Connection, id: Uuid) -> Result<Option<Field>> {
-        let key = id.to_string();
-        Ok(load_fields(conn, "WHERE f.id = ?1 AND f.deleted_at IS NULL", &[&key])?.into_iter().next())
+        field_by_id(conn, id)
     }
 }
 
 impl FieldRepository for SqliteFieldRepository {
     fn list_for(&self, category: Option<Uuid>) -> Result<Vec<Field>> {
-        let conn = self.db.conn();
-        match category {
-            Some(c) => {
-                let key = c.to_string();
-                load_fields(
-                    &conn,
-                    "WHERE f.deleted_at IS NULL AND (f.category_id = ?1 OR f.category_id IS NULL)
-                     ORDER BY f.category_id IS NULL, f.sort_order, f.name",
-                    &[&key],
-                )
-            }
-            None => load_fields(
-                &conn,
-                "WHERE f.deleted_at IS NULL AND f.category_id IS NULL ORDER BY f.sort_order, f.name",
-                &[],
-            ),
-        }
+        fields_for(&self.db.conn(), category)
     }
 
     fn list_all(&self) -> Result<Vec<Field>> {

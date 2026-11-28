@@ -1,9 +1,11 @@
 use base64::Engine;
 use rusqlite::{params, OptionalExtension, Row};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{now, parse_id, Db, DbError, Result};
+use super::fields::{field_by_id, fields_for};
+use super::values::{self, FieldValue, FieldValueEntry};
+use super::{clean_name, now, parse_id, Db, DbError, Result};
 
 /// Everything import knows about a new schematic; inserted in one transaction.
 #[derive(Debug, Clone)]
@@ -63,7 +65,8 @@ pub struct SchematicDetail {
     pub notes: String,
     pub source_url: String,
     pub favorite: bool,
-    pub category_id: Option<String>,
+    pub category_id: Option<Uuid>,
+    pub category_name: Option<String>,
     pub litematic_version: i32,
     pub mc_data_version: i32,
     pub region_count: u32,
@@ -73,6 +76,21 @@ pub struct SchematicDetail {
     pub sha256: String,
     pub materials: Vec<Material>,
     pub preview_png_base64: Option<String>,
+    /// Values of the fields that apply to the current category, in field order.
+    pub field_values: Vec<FieldValueEntry>,
+}
+
+/// The editable built-in fields of a schematic.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SchematicEdit {
+    pub name: String,
+    pub category_id: Option<Uuid>,
+    pub description: String,
+    pub author: String,
+    pub source_url: String,
+    pub notes: String,
+    pub favorite: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,8 +105,11 @@ pub trait SchematicRepository: Send + Sync {
     fn get(&self, id: Uuid) -> Result<Option<SchematicDetail>>;
     fn find_by_hash(&self, sha256: &str) -> Result<Option<HashMatch>>;
     fn soft_delete(&self, id: Uuid) -> Result<()>;
-    /// Temporary until `update` exists (Phase 2 Task 4).
-    fn set_category(&self, id: Uuid, category: Option<Uuid>) -> Result<()>;
+    /// Saves the editable built-in fields. Changing the category keeps the old category's values.
+    fn update(&self, id: Uuid, edit: &SchematicEdit) -> Result<()>;
+    /// Sets or clears (`None`, empty text or empty list) one field's value.
+    fn set_field_value(&self, id: Uuid, field_id: Uuid, value: Option<&FieldValue>) -> Result<()>;
+    fn set_favorite(&self, id: Uuid, favorite: bool) -> Result<()>;
 }
 
 #[derive(Clone)]
@@ -184,7 +205,8 @@ impl SchematicRepository for SqliteSchematicRepository {
                 &format!(
                     "SELECT {SUMMARY_COLS}, updated_at, description, notes, source_url, favorite,
                         category_id, litematic_version, mc_data_version, region_count,
-                        original_filename, file_created_at, file_modified_at
+                        original_filename, file_created_at, file_modified_at,
+                        (SELECT name FROM categories c WHERE c.id = schematics.category_id AND c.deleted_at IS NULL)
                      FROM schematics WHERE id = ?1 AND deleted_at IS NULL"
                 ),
                 [id.to_string()],
@@ -204,7 +226,10 @@ impl SchematicRepository for SqliteSchematicRepository {
                         notes: r.get(12)?,
                         source_url: r.get(13)?,
                         favorite: r.get(14)?,
-                        category_id: r.get(15)?,
+                        category_id: r
+                            .get::<_, Option<String>>(15)?
+                            .and_then(|c| Uuid::parse_str(&c).ok()),
+                        category_name: r.get(22)?,
                         litematic_version: r.get(16)?,
                         mc_data_version: r.get(17)?,
                         region_count: r.get(18)?,
@@ -214,6 +239,7 @@ impl SchematicRepository for SqliteSchematicRepository {
                         sha256: String::new(),
                         materials: Vec::new(),
                         preview_png_base64: None,
+                        field_values: Vec::new(),
                     })
                 },
             )
@@ -245,6 +271,8 @@ impl SchematicRepository for SqliteSchematicRepository {
             )
             .optional()?
             .map(|png| base64::engine::general_purpose::STANDARD.encode(png));
+        let fields = fields_for(&conn, d.category_id)?;
+        d.field_values = values::read(&conn, &key, &fields)?;
         Ok(Some(d))
     }
 
@@ -274,7 +302,8 @@ impl SchematicRepository for SqliteSchematicRepository {
             "UPDATE schematics SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
             params![ts, key],
         )?;
-        for table in ["schematic_files", "materials", "previews"] {
+        tx.execute("DELETE FROM search_text WHERE schematic_id = ?1", [&key])?;
+        for table in ["schematic_files", "materials", "previews", "field_values"] {
             tx.execute(
                 &format!("UPDATE {table} SET deleted_at = ?1, updated_at = ?1 WHERE schematic_id = ?2 AND deleted_at IS NULL"),
                 params![ts, key],
@@ -284,10 +313,56 @@ impl SchematicRepository for SqliteSchematicRepository {
         Ok(())
     }
 
-    fn set_category(&self, id: Uuid, category: Option<Uuid>) -> Result<()> {
+    fn update(&self, id: Uuid, edit: &SchematicEdit) -> Result<()> {
+        let name = clean_name(&edit.name)?;
+        let conn = self.db.conn();
+        if let Some(c) = edit.category_id {
+            let live: bool = conn.query_row(
+                "SELECT EXISTS (SELECT 1 FROM categories WHERE id = ?1 AND deleted_at IS NULL)",
+                [c.to_string()],
+                |r| r.get(0),
+            )?;
+            if !live {
+                return Err(DbError::Invalid("that category no longer exists".into()));
+            }
+        }
+        let n = conn.execute(
+            "UPDATE schematics SET name = ?1, category_id = ?2, description = ?3, author = ?4,
+                source_url = ?5, notes = ?6, favorite = ?7, updated_at = ?8
+             WHERE id = ?9 AND deleted_at IS NULL",
+            params![
+                name, edit.category_id.map(|c| c.to_string()), edit.description.trim(), edit.author.trim(),
+                edit.source_url.trim(), edit.notes, edit.favorite, now(), id.to_string(),
+            ],
+        )?;
+        if n == 0 {
+            return Err(DbError::NotFound);
+        }
+        Ok(())
+    }
+
+    fn set_field_value(&self, id: Uuid, field_id: Uuid, value: Option<&FieldValue>) -> Result<()> {
+        let ts = now();
+        let key = id.to_string();
+        let mut conn = self.db.conn();
+        let tx = conn.transaction()?;
+        let field = field_by_id(&tx, field_id)?.ok_or(DbError::NotFound)?;
+        let n = tx.execute(
+            "UPDATE schematics SET updated_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
+            params![ts, key],
+        )?;
+        if n == 0 {
+            return Err(DbError::NotFound);
+        }
+        values::write(&tx, &key, &field, value, &ts)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn set_favorite(&self, id: Uuid, favorite: bool) -> Result<()> {
         let n = self.db.conn().execute(
-            "UPDATE schematics SET category_id = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL",
-            params![category.map(|c| c.to_string()), now(), id.to_string()],
+            "UPDATE schematics SET favorite = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL",
+            params![favorite, now(), id.to_string()],
         )?;
         if n == 0 {
             return Err(DbError::NotFound);

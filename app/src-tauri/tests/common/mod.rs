@@ -26,6 +26,19 @@ pub fn repos_on(db: Db) -> Repos {
     }
 }
 
+/// Repositories over a database file in a temp dir, so tests can inspect rows directly.
+pub fn file_repos() -> (Repos, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let r = repos_on(Db::open(&dir.path().join("vault.db")).unwrap());
+    (r, dir)
+}
+
+/// Runs a `SELECT COUNT(*) …` against the temp database through a separate connection.
+pub fn count(dir: &tempfile::TempDir, sql: &str) -> i64 {
+    let conn = rusqlite::Connection::open(dir.path().join("vault.db")).unwrap();
+    conn.query_row(sql, [], |r| r.get(0)).unwrap()
+}
+
 /// A schematic with a unique hash derived from `name`.
 pub fn sample(name: &str) -> NewSchematic {
     let hash = sha256_hex(name.as_bytes());

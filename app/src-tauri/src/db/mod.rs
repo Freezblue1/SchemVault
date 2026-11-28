@@ -3,6 +3,7 @@
 mod categories;
 mod fields;
 mod schematics;
+mod values;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -13,8 +14,9 @@ use uuid::Uuid;
 
 pub use categories::{Category, CategoryRepository, SqliteCategoryRepository};
 pub use fields::{Field, FieldKind, FieldOption, FieldRepository, NewField, SqliteFieldRepository};
+pub use values::{FieldValue, FieldValueEntry, ItemRate};
 pub use schematics::{
-    HashMatch, Material, NewSchematic, SchematicDetail, SchematicRepository, SchematicSummary,
+    HashMatch, Material, NewSchematic, SchematicDetail, SchematicEdit, SchematicRepository, SchematicSummary,
     SqliteSchematicRepository,
 };
 
