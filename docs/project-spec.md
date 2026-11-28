@@ -139,4 +139,5 @@ Recolored schematic saved as a new file, with the scheme name in its filename; t
 
 ## Decisions made after the brief
 
+- 2026-11-28: The farm, building and tree fields are pre-made fields in the custom field system, all renameable and deletable. Field values are stored one database row per value. See the Phase 2 design.
 - 2026-11-27: Rendering previews from the schematic itself is deferred. Until then, cards show the embedded Litematica preview if present, otherwise a placeholder. (Option on the table: render in the app's webview with the `deepslate` library, textures read from the user's installed Minecraft client jar.)
