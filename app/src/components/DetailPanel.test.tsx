@@ -59,11 +59,11 @@ vi.mock("../api/vault", () => ({
 import * as api from "../api/vault";
 import { DetailPanel } from "./DetailPanel";
 
-function renderIt(onClose = vi.fn()) {
+function renderIt(onClose = vi.fn(), startEditing = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <DetailPanel id="s1" onClose={onClose} />
+      <DetailPanel id="s1" onClose={onClose} startEditing={startEditing} />
     </QueryClientProvider>,
   );
   return onClose;
@@ -101,6 +101,12 @@ describe("DetailPanel", () => {
     await user.click(screen.getByRole("button", { name: "Delete schematic" }));
     expect(api.deleteSchematic).toHaveBeenCalledWith("s1");
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("startEditing opens the form", async () => {
+    renderIt(vi.fn(), true);
+    expect(await screen.findByRole("heading", { name: "Edit details" })).toBeInTheDocument();
+    expect(await screen.findByLabelText("Name")).toHaveValue("Iron farm");
   });
 
   it("Edit opens the form", async () => {

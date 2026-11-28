@@ -70,6 +70,12 @@ export default function App() {
   const items = data?.items ?? [];
   const { data: versions = [] } = useQuery({ queryKey: ["versions"], queryFn: listVersionChoices, staleTime: Infinity });
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The schematic to open in its edit form: set for a single-file import, cleared on any selection.
+  const [editId, setEditId] = useState<string | null>(null);
+  const select = (id: string | null) => {
+    setEditId(null);
+    setSelectedId(id);
+  };
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [importing, setImporting] = useState(false);
@@ -79,11 +85,12 @@ export default function App() {
 
   // Debounce typing into the search box.
   useEffect(() => {
-    const t = setTimeout(() => setFilter((f) => (f.search === searchText ? f : { ...f, search: searchText })), 200);
+    // A new search ends a review of just-imported schematics.
+    const t = setTimeout(() => setFilter((f) => (f.search === searchText ? f : { ...f, search: searchText, ids: null })), 200);
     return () => clearTimeout(t);
   }, [searchText]);
 
-  const filtering = filter.category !== null || activeCount(filter) > 0;
+  const filtering = filter.category !== null || activeCount(filter) > 0 || !!filter.ids;
 
   // A filter pointing at a category that no longer exists (deleted, or from an old saved filter)
   // falls back to all categories instead of showing an empty library.
@@ -103,7 +110,10 @@ export default function App() {
       const result = await importPaths(paths);
       setReport(result);
       await queryClient.invalidateQueries({ queryKey: ["schematics"] });
-      if (result.imported.length === 1) setSelectedId(result.imported[0].id);
+      if (result.imported.length === 1) {
+        setSelectedId(result.imported[0].id);
+        setEditId(result.imported[0].id);
+      }
     } catch (e) {
       setReport({ imported: [], duplicates: [], skipped: 0, failed: [{ path: "Import", reason: String(e) }] });
     } finally {
@@ -152,11 +162,19 @@ export default function App() {
     setFilter(emptyFilter());
   }
 
-  /** Filter changes from the panel or a saved filter; keeps the search box in step. */
+  /** Filter changes from the panel or a saved filter; keeps the search box in step. Any change
+   *  ends a review of just-imported schematics. */
   function applyFilter(next: FilterDefinition) {
     if (next.search !== searchText) setSearchText(next.search);
     setNotice(null);
-    setFilter(next);
+    setFilter({ ...next, ids: null });
+  }
+
+  function review(ids: string[]) {
+    setSearchText("");
+    setNotice(null);
+    select(null);
+    setFilter({ ...emptyFilter(), ids });
   }
 
   if (managing) {
@@ -238,6 +256,14 @@ export default function App() {
               </button>
             </p>
           )}
+          {filter.ids && (
+            <p className="notice library-notice" role="status">
+              Showing the {filter.ids.length.toLocaleString()} schematics you just imported
+              <button type="button" className="link-button" onClick={clearFilters}>
+                Show all
+              </button>
+            </p>
+          )}
           {error ? (
             <p className="empty">The library couldn't be loaded: {String(error)}</p>
           ) : isPending ? null : items.length === 0 && filtering ? (
@@ -262,7 +288,7 @@ export default function App() {
                 items={items}
                 fields={chipFields}
                 selectedId={selectedId}
-                onSelect={setSelectedId}
+                onSelect={select}
                 onToggleFavorite={(id, fav) => void toggleFavorite(id, fav)}
               />
             </>
@@ -277,7 +303,7 @@ export default function App() {
                 columns={columns}
                 items={items}
                 selectedId={selectedId}
-                onSelect={setSelectedId}
+                onSelect={select}
                 sort={sort}
                 onSortChange={setSort}
                 onToggleFavorite={(id, fav) => void toggleFavorite(id, fav)}
@@ -285,7 +311,9 @@ export default function App() {
             </>
           )}
         </section>
-        {selectedId && <DetailPanel id={selectedId} onClose={() => setSelectedId(null)} />}
+        {selectedId && (
+          <DetailPanel key={selectedId} id={selectedId} startEditing={editId === selectedId} onClose={() => select(null)} />
+        )}
       </main>
 
       {dragging && (
@@ -293,7 +321,7 @@ export default function App() {
           <p>Drop to add to your library</p>
         </div>
       )}
-      {report && <ImportReport report={report} onClose={() => setReport(null)} />}
+      {report && <ImportReport report={report} onClose={() => setReport(null)} onReview={review} />}
     </div>
   );
 }

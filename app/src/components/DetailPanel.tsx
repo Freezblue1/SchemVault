@@ -70,7 +70,14 @@ function FieldValueView({ field, value }: { field: Field; value: FieldValue }) {
   }
 }
 
-export function DetailPanel({ id, onClose }: { id: string; onClose: () => void }) {
+interface Props {
+  id: string;
+  onClose: () => void;
+  /** Open straight into the edit form (right after importing this schematic). */
+  startEditing?: boolean;
+}
+
+export function DetailPanel({ id, onClose, startEditing = false }: Props) {
   const queryClient = useQueryClient();
   const { data: s, isPending, error } = useQuery({ queryKey: ["schematic", id], queryFn: () => getSchematic(id) });
   const { data: fields = [] } = useQuery({
@@ -78,7 +85,7 @@ export function DetailPanel({ id, onClose }: { id: string; onClose: () => void }
     queryFn: () => listFields(s?.categoryId ?? null),
     enabled: !!s,
   });
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(startEditing);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const editData = useQuery({
     queryKey: ["edit-data"],

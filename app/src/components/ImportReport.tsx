@@ -4,10 +4,20 @@ import type { ImportReport as Report } from "../api/vault";
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
-export function ImportReport({ report, onClose }: { report: Report; onClose: () => void }) {
+interface Props {
+  report: Report;
+  onClose: () => void;
+  /** Shows only the schematics just imported, so they can be filled in one by one. */
+  onReview?: (ids: string[]) => void;
+}
+
+export function ImportReport({ report, onClose, onReview }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    ref.current?.showModal?.();
+    const d = ref.current;
+    if (!d || d.open) return;
+    if (typeof d.showModal === "function") d.showModal();
+    else d.setAttribute("open", "");
   }, []);
 
   const deleted = report.duplicates.filter((d) => d.previouslyDeleted).length;
@@ -41,7 +51,18 @@ export function ImportReport({ report, onClose }: { report: Report; onClose: () 
           </ul>
         </>
       )}
-      <form method="dialog">
+      <form method="dialog" className="report-actions">
+        {onReview && report.imported.length > 1 && (
+          <button
+            type="button"
+            onClick={() => {
+              onReview(report.imported.map((s) => s.id));
+              onClose();
+            }}
+          >
+            Review the {report.imported.length.toLocaleString()} new schematics
+          </button>
+        )}
         <button type="submit" className="primary" autoFocus>
           Done
         </button>

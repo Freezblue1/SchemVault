@@ -469,3 +469,7 @@ button.danger { background: var(--redstone); border-color: var(--redstone); colo
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.12);
 }
 .library-table td.field-cell { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
+
+/* Review after import */
+.library-notice .link-button { margin: 0 0 0 auto; }
+.report-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }

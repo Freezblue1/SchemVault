@@ -7,7 +7,7 @@ import type { Field, FilterDefinition, Sort } from "./api/vault";
 vi.mock("@tauri-apps/api/webview", () => ({
   getCurrentWebview: () => ({ onDragDropEvent: async () => () => {} }),
 }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => ["C:/drop"]) }));
 
 const emptyBuiltins = { favorite: null, sizeX: { min: null, max: null }, sizeY: { min: null, max: null }, sizeZ: { min: null, max: null }, blockCount: { min: null, max: null }, madeIn: null };
 const staleFilter: FilterDefinition = { category: "deleted-category", search: "", compatibleWith: null, builtins: emptyBuiltins, conditions: [] };
@@ -33,13 +33,23 @@ vi.mock("./api/vault", () => ({
   searchItems: vi.fn(async () => []),
   onImportProgress: vi.fn(async () => () => {}),
   importPaths: vi.fn(),
+  getSchematic: vi.fn(async (id: string) => ({
+    id, name: "New farm", author: "", mcVersion: "1.21", size: [1, 2, 3], blockCount: 1, hasPreview: false,
+    createdAt: "2026-11-28T00:00:00Z", categoryId: null, categoryName: null, favorite: false,
+    updatedAt: "2026-11-28T00:00:00Z", description: "", notes: "", sourceUrl: "", litematicVersion: 7,
+    mcDataVersion: 3953, regionCount: 1, originalFilename: "new.litematic", fileCreatedAt: null, fileModifiedAt: null,
+    sha256: "x", materials: [], previewPngBase64: null, fieldValues: [],
+  })),
   setFavorite: vi.fn(),
   saveFilter: vi.fn(),
   renameSavedFilter: vi.fn(),
   deleteSavedFilter: vi.fn(),
 }));
 
+import * as api from "./api/vault";
 import App from "./App";
+
+const imported = (ids: string[]) => ({ imported: ids.map((id) => ({ id, name: id })), duplicates: [], skipped: 0, failed: [] });
 
 function renderApp() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -54,6 +64,41 @@ describe("App", () => {
   beforeEach(() => {
     localStorage.clear();
     querySchematics.mockClear();
+  });
+
+  it("one imported file opens in the edit form", async () => {
+    vi.mocked(api.importPaths).mockResolvedValueOnce(imported(["n1"]));
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(screen.getByRole("button", { name: "Import files" }));
+    expect(await screen.findByRole("heading", { name: "Edit details" })).toBeInTheDocument();
+    expect(api.getSchematic).toHaveBeenCalledWith("n1");
+  });
+
+  it("review filter restricts and clears on other change", async () => {
+    vi.mocked(api.importPaths).mockResolvedValueOnce(imported(["n1", "n2"]));
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(screen.getByRole("button", { name: "Import files" }));
+    await user.click(await screen.findByRole("button", { name: "Review the 2 new schematics" }));
+    expect(await screen.findByText("Showing the 2 schematics you just imported")).toBeInTheDocument();
+    await vi.waitFor(() => expect(lastQuery()[0].ids).toEqual(["n1", "n2"]));
+
+    await user.type(screen.getByLabelText("Search the library"), "iron");
+    await vi.waitFor(() => expect(lastQuery()[0].search).toBe("iron"));
+    expect(lastQuery()[0].ids ?? null).toBeNull();
+    expect(screen.queryByText("Showing the 2 schematics you just imported")).not.toBeInTheDocument();
+  });
+
+  it("Show all ends the review", async () => {
+    vi.mocked(api.importPaths).mockResolvedValueOnce(imported(["n1", "n2"]));
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(screen.getByRole("button", { name: "Import files" }));
+    await user.click(await screen.findByRole("button", { name: "Review the 2 new schematics" }));
+    await user.click(await screen.findByRole("button", { name: "Show all" }));
+    await vi.waitFor(() => expect(lastQuery()[0].ids ?? null).toBeNull());
+    expect(screen.queryByText("Showing the 2 schematics you just imported")).not.toBeInTheDocument();
   });
 
   it("deleted field column disappears", async () => {
