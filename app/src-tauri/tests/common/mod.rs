@@ -1,0 +1,51 @@
+//! Shared helpers for integration tests.
+#![allow(dead_code)]
+
+use schematic_vault_lib::db::{
+    Db, NewSchematic, SqliteCategoryRepository, SqliteFieldRepository, SqliteSchematicRepository,
+};
+use schematic_vault_lib::library::sha256_hex;
+
+pub struct Repos {
+    pub db: Db,
+    pub schematics: SqliteSchematicRepository,
+    pub categories: SqliteCategoryRepository,
+    pub fields: SqliteFieldRepository,
+}
+
+pub fn repos() -> Repos {
+    repos_on(Db::open_in_memory().unwrap())
+}
+
+pub fn repos_on(db: Db) -> Repos {
+    Repos {
+        schematics: SqliteSchematicRepository::new(db.clone()),
+        categories: SqliteCategoryRepository::new(db.clone()),
+        fields: SqliteFieldRepository::new(db.clone()),
+        db,
+    }
+}
+
+/// A schematic with a unique hash derived from `name`.
+pub fn sample(name: &str) -> NewSchematic {
+    let hash = sha256_hex(name.as_bytes());
+    NewSchematic {
+        name: name.into(),
+        author: "someone".into(),
+        description: String::new(),
+        mc_data_version: 3953,
+        mc_version: "1.21".into(),
+        litematic_version: 7,
+        size: [10, 20, 30],
+        region_count: 1,
+        block_count: 1234,
+        original_filename: format!("{name}.litematic"),
+        file_created_at: None,
+        file_modified_at: None,
+        stored_path: format!("library/{}/{hash}.litematic", &hash[..2]),
+        sha256: hash,
+        size_bytes: 999,
+        materials: vec![("minecraft:hopper".into(), 4)],
+        preview_png: None,
+    }
+}

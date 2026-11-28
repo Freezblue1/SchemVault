@@ -3,7 +3,7 @@ use rusqlite::{params, OptionalExtension, Row};
 use serde::Serialize;
 use uuid::Uuid;
 
-use super::{now, Db, DbError, Result};
+use super::{now, parse_id, Db, DbError, Result};
 
 /// Everything import knows about a new schematic; inserted in one transaction.
 #[derive(Debug, Clone)]
@@ -87,6 +87,8 @@ pub trait SchematicRepository: Send + Sync {
     fn get(&self, id: Uuid) -> Result<Option<SchematicDetail>>;
     fn find_by_hash(&self, sha256: &str) -> Result<Option<HashMatch>>;
     fn soft_delete(&self, id: Uuid) -> Result<()>;
+    /// Temporary until `update` exists (Phase 2 Task 4).
+    fn set_category(&self, id: Uuid, category: Option<Uuid>) -> Result<()>;
 }
 
 #[derive(Clone)]
@@ -98,10 +100,6 @@ impl SqliteSchematicRepository {
     pub fn new(db: Db) -> Self {
         Self { db }
     }
-}
-
-fn parse_id(s: String) -> Result<Uuid> {
-    Uuid::parse_str(&s).map_err(|_| DbError::BadId(s))
 }
 
 const SUMMARY_COLS: &str =
@@ -283,6 +281,17 @@ impl SchematicRepository for SqliteSchematicRepository {
             )?;
         }
         tx.commit()?;
+        Ok(())
+    }
+
+    fn set_category(&self, id: Uuid, category: Option<Uuid>) -> Result<()> {
+        let n = self.db.conn().execute(
+            "UPDATE schematics SET category_id = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL",
+            params![category.map(|c| c.to_string()), now(), id.to_string()],
+        )?;
+        if n == 0 {
+            return Err(DbError::NotFound);
+        }
         Ok(())
     }
 }

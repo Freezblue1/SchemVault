@@ -1,5 +1,7 @@
 //! SQLite storage. All data access goes through the repositories in this module.
 
+mod categories;
+mod fields;
 mod schematics;
 
 use std::path::Path;
@@ -7,7 +9,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use rusqlite::Connection;
 use rusqlite_migration::{Migrations, M};
+use uuid::Uuid;
 
+pub use categories::{Category, CategoryRepository, SqliteCategoryRepository};
+pub use fields::{Field, FieldKind, FieldOption, FieldRepository, NewField, SqliteFieldRepository};
 pub use schematics::{
     HashMatch, Material, NewSchematic, SchematicDetail, SchematicRepository, SchematicSummary,
     SqliteSchematicRepository,
@@ -21,6 +26,10 @@ pub enum DbError {
     Migration(#[from] rusqlite_migration::Error),
     #[error("invalid stored id: {0}")]
     BadId(String),
+    #[error("{0}")]
+    Invalid(String),
+    #[error("not found")]
+    NotFound,
 }
 
 pub type Result<T> = std::result::Result<T, DbError>;
@@ -79,6 +88,19 @@ impl Db {
         let names = stmt.query_map([category_name], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         Ok(names)
     }
+}
+
+pub(crate) fn parse_id(s: String) -> Result<Uuid> {
+    Uuid::parse_str(&s).map_err(|_| DbError::BadId(s))
+}
+
+/// Trimmed, non-empty name.
+pub(crate) fn clean_name(name: &str) -> Result<String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(DbError::Invalid("a name is required".into()));
+    }
+    Ok(name.to_string())
 }
 
 /// Current time as UTC ISO-8601 with milliseconds, e.g. `2026-11-27T10:15:00.123Z`.
