@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ItemInfo, ItemRate } from "../../api/vault";
 import { itemLabel } from "../../format";
+import { ItemIcon } from "../ItemIcon";
 import { ItemSearch } from "./ItemSearch";
 
 interface Props {
@@ -20,6 +21,7 @@ export function ItemRatesInput({ name, value, onChange, findItems }: Props) {
         <ul className="item-rate-rows">
           {value.map((it) => (
             <li key={it.itemId}>
+              <ItemIcon itemId={it.itemId} />
               <span className="item-name">{label(it.itemId)}</span>
               <input
                 type="number"

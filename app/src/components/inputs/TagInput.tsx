@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { FieldOption } from "../../api/vault";
+import { ItemIcon } from "../ItemIcon";
 
 interface Props {
   /** The field's name; the text box is labelled "Add to <name>". */
@@ -47,6 +48,7 @@ export function TagInput({ name, options, selected, single, onChange, onCreate }
         <ul className="chips">
           {picked.map((o) => (
             <li key={o.id} className="chip" style={o.color ? { boxShadow: `inset 3px 0 0 ${o.color}` } : undefined}>
+              {o.iconItem && <ItemIcon itemId={o.iconItem} />}
               {o.label}
               <button type="button" aria-label={`Remove ${o.label}`} onClick={() => onChange(selected.filter((x) => x !== o.id))}>
                 ×
@@ -75,7 +77,7 @@ export function TagInput({ name, options, selected, single, onChange, onCreate }
           {suggestions.map((o) => (
             <li key={o.id}>
               <button type="button" onClick={() => pick(o.id)}>
-                {o.label}
+                {o.iconItem && <ItemIcon itemId={o.iconItem} />} {o.label}
               </button>
             </li>
           ))}

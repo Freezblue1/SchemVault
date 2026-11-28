@@ -14,6 +14,7 @@ import {
   reorderCategories,
   reorderFields,
   reorderOptions,
+  searchItems,
   updateFieldConfig,
   updateOption,
   type Category,
@@ -22,6 +23,9 @@ import {
   type FieldKind,
   type FieldOption,
 } from "../api/vault";
+import { itemLabel } from "../format";
+import { ItemIcon } from "./ItemIcon";
+import { ItemSearch } from "./inputs/ItemSearch";
 
 export const KIND_LABELS: Record<FieldKind, string> = {
   text: "Text",
@@ -99,6 +103,7 @@ function Confirm({ text, action, onConfirm, onCancel }: { text: string; action: 
 
 function OptionsEditor({ field, refresh }: { field: Field; refresh: () => void }) {
   const [label, setLabel] = useState("");
+  const [pickingIcon, setPickingIcon] = useState<string | null>(null);
   const opts = field.options;
   const save = (o: FieldOption, patch: Partial<FieldOption>) => {
     const n = { ...o, ...patch };
@@ -110,6 +115,20 @@ function OptionsEditor({ field, refresh }: { field: Field; refresh: () => void }
         {opts.map((o, i) => (
           <li key={o.id}>
             <span className="swatch" style={{ background: o.color ?? "transparent" }} aria-hidden="true" />
+            {o.iconItem ? (
+              <span className="option-icon" title={itemLabel(o.iconItem)}>
+                <ItemIcon itemId={o.iconItem} size={20} />
+                <button type="button" className="icon-button" aria-label={`Clear icon of ${o.label}`}
+                  onClick={() => save(o, { iconItem: null })}>
+                  ×
+                </button>
+              </span>
+            ) : (
+              <button type="button" className="link-button" aria-label={`Set icon for ${o.label}`} aria-expanded={pickingIcon === o.id}
+                onClick={() => setPickingIcon(pickingIcon === o.id ? null : o.id)}>
+                Icon
+              </button>
+            )}
             <InlineName value={o.label} label={`Option ${i + 1} of ${field.name}`} onCommit={(v) => save(o, { label: v })} />
             <select
               aria-label={`Color of ${o.label}`}
@@ -135,6 +154,19 @@ function OptionsEditor({ field, refresh }: { field: Field; refresh: () => void }
               onClick={() => void deleteOption(o.id).then(refresh)}>
               ×
             </button>
+            {pickingIcon === o.id && (
+              <div className="option-icon-search">
+                <ItemSearch
+                  label={`Icon for ${o.label}`}
+                  placeholder="Find the item to show…"
+                  findItems={searchItems}
+                  onPick={(it) => {
+                    setPickingIcon(null);
+                    save(o, { iconItem: it.id });
+                  }}
+                />
+              </div>
+            )}
           </li>
         ))}
       </ul>

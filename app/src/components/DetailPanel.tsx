@@ -18,6 +18,7 @@ import {
 } from "../api/vault";
 import { formatSize, itemLabel } from "../format";
 import { DimensionBox } from "./DimensionBox";
+import { ItemIcon } from "./ItemIcon";
 import { EditForm, type ValueChange } from "./EditForm";
 
 const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "Not recorded");
@@ -47,6 +48,7 @@ function FieldValueView({ field, value }: { field: Field; value: FieldValue }) {
             const o = field.options.find((x) => x.id === id);
             return o ? (
               <li key={id} className="chip static" style={o.color ? { boxShadow: `inset 3px 0 0 ${o.color}` } : undefined}>
+                {o.iconItem && <ItemIcon itemId={o.iconItem} />}
                 {o.label}
               </li>
             ) : null;
@@ -58,8 +60,9 @@ function FieldValueView({ field, value }: { field: Field; value: FieldValue }) {
       return (
         <ul className="plain-list">
           {value.value.map((it) => (
-            <li key={it.itemId}>
-              {it.rate != null ? `${itemLabel(it.itemId)} — ${it.rate.toLocaleString()}/h` : itemLabel(it.itemId)}
+            <li key={it.itemId} className="with-icon">
+              <ItemIcon itemId={it.itemId} />
+              <span>{it.rate != null ? `${itemLabel(it.itemId)} — ${it.rate.toLocaleString()}/h` : itemLabel(it.itemId)}</span>
             </li>
           ))}
         </ul>
@@ -266,7 +269,10 @@ export function DetailPanel({ id, onClose }: { id: string; onClose: () => void }
           <tbody>
             {s.materials.map((m) => (
               <tr key={m.itemId}>
-                <td>{itemLabel(m.itemId)}</td>
+                <td className="with-icon">
+                  <ItemIcon itemId={m.itemId} />
+                  <span>{itemLabel(m.itemId)}</span>
+                </td>
                 <td className="num">{m.count.toLocaleString()}</td>
               </tr>
             ))}

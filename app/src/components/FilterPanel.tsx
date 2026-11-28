@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import type { Category, Condition, Field, FilterDefinition, ItemInfo, Range, VersionChoice } from "../api/vault";
 import { activeCount, conditionFor, emptyCondition, emptyFilter, setCondition } from "../filters";
 import { itemLabel } from "../format";
+import { ItemIcon } from "./ItemIcon";
 import { ItemSearch } from "./inputs/ItemSearch";
 
 interface Props {
@@ -137,6 +138,7 @@ function FieldFilter({ field, condition, findItems, onChange }: {
                   }
                 />
                 {o.color && <span className="swatch" style={{ background: o.color }} aria-hidden="true" />}
+                {o.iconItem && <ItemIcon itemId={o.iconItem} />}
                 {o.label}
               </label>
             ))}
@@ -153,6 +155,7 @@ function FieldFilter({ field, condition, findItems, onChange }: {
                 const name = names[id] ?? itemLabel(id);
                 return (
                   <li key={id} className="chip">
+                    <ItemIcon itemId={id} />
                     {name}
                     <button
                       type="button"

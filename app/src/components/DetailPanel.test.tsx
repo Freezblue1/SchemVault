@@ -27,7 +27,7 @@ const detail: SchematicDetail = {
   fileCreatedAt: null,
   fileModifiedAt: null,
   sha256: "x",
-  materials: [],
+  materials: [{ itemId: "minecraft:hopper", count: 4 }],
   previewPngBase64: null,
   fieldValues: [
     { fieldId: "biome", value: { kind: "tags", value: ["p"] } },
@@ -78,6 +78,18 @@ describe("DetailPanel", () => {
     expect(screen.getByText("Farm")).toBeInTheDocument();
     expect(screen.getByText(`Iron ingot — ${(12000).toLocaleString()}/h`)).toBeInTheDocument();
     expect(screen.getByText("1.20 and newer")).toBeInTheDocument();
+  });
+
+  it("materials show icons", async () => {
+    renderIt();
+    const row = (await screen.findByText("Hopper")).closest("tr")!;
+    expect(row.querySelector("img")).toHaveAttribute("src", "icon://localhost/minecraft%3Ahopper");
+  });
+
+  it("item values and tag chips show icons", async () => {
+    renderIt();
+    const item = (await screen.findByText(`Iron ingot — ${(12000).toLocaleString()}/h`)).closest("li")!;
+    expect(item.querySelector("img")).toHaveAttribute("src", "icon://localhost/minecraft%3Airon_ingot");
   });
 
   it("asks before deleting, then deletes and closes", async () => {
