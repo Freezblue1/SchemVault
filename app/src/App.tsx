@@ -4,8 +4,12 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   importPaths,
+  listCategories,
+  listFields,
+  listVersionChoices,
   onImportProgress,
   querySchematics,
+  searchItems,
   setFavorite,
   type FilterDefinition,
   type ImportProgress,
@@ -16,6 +20,8 @@ import { activeCount, emptyFilter } from "./filters";
 import { LibraryTable } from "./components/LibraryTable";
 import { DetailPanel } from "./components/DetailPanel";
 import { ImportReport } from "./components/ImportReport";
+import { FilterPanel } from "./components/FilterPanel";
+import { SavedFilters } from "./components/SavedFilters";
 
 export default function App() {
   const queryClient = useQueryClient();
@@ -28,6 +34,11 @@ export default function App() {
     placeholderData: keepPreviousData,
   });
   const items = data?.items ?? [];
+  const [showFilters, setShowFilters] = useState(true);
+  const { data: categories = [] } = useQuery({ queryKey: ["categories"], queryFn: listCategories });
+  const fieldCategory = filter.category && filter.category !== "none" ? filter.category : null;
+  const { data: fields = [] } = useQuery({ queryKey: ["fields", fieldCategory], queryFn: () => listFields(fieldCategory) });
+  const { data: versions = [] } = useQuery({ queryKey: ["versions"], queryFn: listVersionChoices, staleTime: Infinity });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState<ImportProgress | null>(null);
@@ -102,6 +113,12 @@ export default function App() {
     setFilter(emptyFilter());
   }
 
+  /** Filter changes from the panel or a saved filter; keeps the search box in step. */
+  function applyFilter(next: FilterDefinition) {
+    if (next.search !== searchText) setSearchText(next.search);
+    setFilter(next);
+  }
+
   return (
     <div className="app">
       <header className="topbar">
@@ -114,6 +131,15 @@ export default function App() {
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
         />
+        <button
+          type="button"
+          className="filters-toggle"
+          aria-pressed={showFilters}
+          onClick={() => setShowFilters((v) => !v)}
+        >
+          Filters{activeCount(filter) > 0 ? ` (${activeCount(filter)})` : ""}
+        </button>
+        <SavedFilters current={{ ...filter, search: searchText }} onApply={applyFilter} />
         <span className="count">
           {items.length ? `${items.length.toLocaleString()} ${filtering ? "shown" : "in library"}` : ""}
         </span>
@@ -134,7 +160,18 @@ export default function App() {
         </div>
       )}
 
-      <main className={selectedId ? "with-detail" : undefined}>
+      <main className={[showFilters ? "with-filters" : "", selectedId ? "with-detail" : ""].join(" ").trim() || undefined}>
+        {showFilters && (
+          <FilterPanel
+            filter={filter}
+            categories={categories}
+            fields={fields}
+            versions={versions}
+            dropped={data?.droppedConditions ?? []}
+            findItems={searchItems}
+            onChange={applyFilter}
+          />
+        )}
         <section className="library" aria-label="Library">
           {error ? (
             <p className="empty">The library couldn't be loaded: {String(error)}</p>
