@@ -249,30 +249,70 @@ struct Row {
     item_id: Option<String>,
 }
 
+const ROW_COLS: &str = "field_id, text_value, text_max, num_value, num_max, option_id, item_id";
+
+/// Maps columns `offset..offset + 7` (in `ROW_COLS` order) to a `Row`.
+fn row_at(r: &rusqlite::Row, offset: usize) -> rusqlite::Result<Row> {
+    Ok(Row {
+        field_id: r.get(offset)?,
+        text_value: r.get(offset + 1)?,
+        text_max: r.get(offset + 2)?,
+        num_value: r.get(offset + 3)?,
+        num_max: r.get(offset + 4)?,
+        option_id: r.get(offset + 5)?,
+        item_id: r.get(offset + 6)?,
+    })
+}
+
 /// Values of `fields` (in their order) for one schematic. Values of other fields stay hidden.
 pub(crate) fn read(conn: &Connection, schematic_id: &str, fields: &[Field]) -> Result<Vec<FieldValueEntry>> {
-    let mut stmt = conn.prepare(
-        "SELECT field_id, text_value, text_max, num_value, num_max, option_id, item_id FROM field_values
-         WHERE schematic_id = ?1 AND deleted_at IS NULL ORDER BY rowid",
-    )?;
-    let rows = stmt
-        .query_map([schematic_id], |r| {
-            Ok(Row {
-                field_id: r.get(0)?,
-                text_value: r.get(1)?,
-                text_max: r.get(2)?,
-                num_value: r.get(3)?,
-                num_max: r.get(4)?,
-                option_id: r.get(5)?,
-                item_id: r.get(6)?,
-            })
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {ROW_COLS} FROM field_values WHERE schematic_id = ?1 AND deleted_at IS NULL ORDER BY rowid"
+    ))?;
+    let rows = stmt.query_map([schematic_id], |r| row_at(r, 0))?.collect::<rusqlite::Result<Vec<_>>>()?;
     let mut by_field: HashMap<String, Vec<Row>> = HashMap::new();
     for row in rows {
         by_field.entry(row.field_id.clone()).or_default().push(row);
     }
+    Ok(entries(&by_field, fields))
+}
 
+/// Values of `fields` for many schematics at once, keyed by schematic id. Schematics without any
+/// value are left out. Fetches by field rather than by schematic so the parameter count stays
+/// small however many schematics there are.
+pub(crate) fn read_many(
+    conn: &Connection,
+    schematic_ids: &[String],
+    fields: &[Field],
+) -> Result<HashMap<String, Vec<FieldValueEntry>>> {
+    if fields.is_empty() || schematic_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let wanted: std::collections::HashSet<&str> = schematic_ids.iter().map(String::as_str).collect();
+    let field_ids: Vec<String> = fields.iter().map(|f| f.id.to_string()).collect();
+    let mut stmt = conn.prepare(&format!(
+        "SELECT schematic_id, {ROW_COLS} FROM field_values
+         WHERE deleted_at IS NULL AND field_id IN ({}) ORDER BY rowid",
+        vec!["?"; field_ids.len()].join(", ")
+    ))?;
+    let rows = stmt
+        .query_map(rusqlite::params_from_iter(field_ids.iter()), |r| Ok((r.get::<_, String>(0)?, row_at(r, 1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut by_schematic: HashMap<String, HashMap<String, Vec<Row>>> = HashMap::new();
+    for (schematic_id, row) in rows {
+        if wanted.contains(schematic_id.as_str()) {
+            by_schematic.entry(schematic_id).or_default().entry(row.field_id.clone()).or_default().push(row);
+        }
+    }
+    Ok(by_schematic
+        .into_iter()
+        .map(|(id, by_field)| (id, entries(&by_field, fields)))
+        .filter(|(_, e)| !e.is_empty())
+        .collect())
+}
+
+/// Turns one schematic's rows, grouped by field id, into values for `fields` (in their order).
+fn entries(by_field: &HashMap<String, Vec<Row>>, fields: &[Field]) -> Vec<FieldValueEntry> {
     let mut out = Vec::new();
     for field in fields {
         let Some(rows) = by_field.get(&field.id.to_string()) else { continue };
@@ -316,5 +356,5 @@ pub(crate) fn read(conn: &Connection, schematic_id: &str, fields: &[Field]) -> R
             out.push(FieldValueEntry { field_id: field.id, value });
         }
     }
-    Ok(out)
+    out
 }
