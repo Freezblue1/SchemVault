@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 
-use crate::db::{SchematicDetail, SchematicRepository, SchematicSummary, SqliteSchematicRepository};
+use crate::db::{FilterDefinition, SchematicDetail, SchematicRepository, SchematicSummary, Sort, SqliteSchematicRepository};
 use crate::import::{self, ImportReport};
 use crate::library::FileStore;
 
@@ -36,7 +36,11 @@ pub async fn import_paths(
 
 #[tauri::command]
 pub fn list_schematics(state: State<'_, AppState>) -> Result<Vec<SchematicSummary>, String> {
-    state.repo.list().map_err(|e| e.to_string())
+    state
+        .repo
+        .query(&FilterDefinition::default(), &Sort::default())
+        .map(|r| r.items)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

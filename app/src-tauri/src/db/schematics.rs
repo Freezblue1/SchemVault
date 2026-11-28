@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use super::fields::{field_by_id, fields_for};
 use super::values::{self, FieldValue, FieldValueEntry};
+use super::filter::{self, FilterDefinition, QueryResult, Sort};
 use super::search;
 use super::{clean_name, now, parse_id, Db, DbError, Result};
 
@@ -41,6 +42,9 @@ pub struct SchematicSummary {
     pub block_count: u64,
     pub has_preview: bool,
     pub created_at: String,
+    pub category_id: Option<Uuid>,
+    pub category_name: Option<String>,
+    pub favorite: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -102,7 +106,8 @@ pub struct HashMatch {
 
 pub trait SchematicRepository: Send + Sync {
     fn insert_imported(&self, s: &NewSchematic) -> Result<Uuid>;
-    fn list(&self) -> Result<Vec<SchematicSummary>>;
+    /// Schematics matching a filter, sorted.
+    fn query(&self, filter: &FilterDefinition, sort: &Sort) -> Result<QueryResult>;
     fn get(&self, id: Uuid) -> Result<Option<SchematicDetail>>;
     fn find_by_hash(&self, sha256: &str) -> Result<Option<HashMatch>>;
     fn soft_delete(&self, id: Uuid) -> Result<()>;
@@ -111,8 +116,6 @@ pub trait SchematicRepository: Send + Sync {
     /// Sets or clears (`None`, empty text or empty list) one field's value.
     fn set_field_value(&self, id: Uuid, field_id: Uuid, value: Option<&FieldValue>) -> Result<()>;
     fn set_favorite(&self, id: Uuid, favorite: bool) -> Result<()>;
-    /// Temporary until `query` exists (Phase 2 Task 6): ids matching a search, by name.
-    fn search(&self, query: &str) -> Result<Vec<Uuid>>;
 }
 
 #[derive(Clone)]
@@ -141,6 +144,9 @@ fn summary_from_row(r: &Row) -> rusqlite::Result<(String, SchematicSummary)> {
             block_count: r.get::<_, i64>(7)? as u64,
             has_preview: r.get(8)?,
             created_at: r.get(9)?,
+            category_id: None,
+            category_name: None,
+            favorite: false,
         },
     ))
 }
@@ -188,18 +194,8 @@ impl SchematicRepository for SqliteSchematicRepository {
         Ok(id)
     }
 
-    fn list(&self) -> Result<Vec<SchematicSummary>> {
-        let conn = self.db.conn();
-        let mut stmt = conn.prepare(&format!(
-            "SELECT {SUMMARY_COLS} FROM schematics WHERE deleted_at IS NULL ORDER BY created_at, name"
-        ))?;
-        let rows = stmt.query_map([], summary_from_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
-        rows.into_iter()
-            .map(|(id, mut s)| {
-                s.id = parse_id(id)?;
-                Ok(s)
-            })
-            .collect()
+    fn query(&self, filter: &FilterDefinition, sort: &Sort) -> Result<QueryResult> {
+        filter::run(&self.db.conn(), filter, sort)
     }
 
     fn get(&self, id: Uuid) -> Result<Option<SchematicDetail>> {
@@ -374,18 +370,5 @@ impl SchematicRepository for SqliteSchematicRepository {
             return Err(DbError::NotFound);
         }
         Ok(())
-    }
-
-    fn search(&self, query: &str) -> Result<Vec<Uuid>> {
-        let conn = self.db.conn();
-        let (clause, args) = search::where_clause(query).unwrap_or_else(|| ("1 = 1".into(), Vec::new()));
-        let mut stmt = conn.prepare(&format!(
-            "SELECT s.id FROM schematics s JOIN search_text st ON st.schematic_id = s.id
-             WHERE s.deleted_at IS NULL AND {clause} ORDER BY s.name"
-        ))?;
-        let ids = stmt
-            .query_map(rusqlite::params_from_iter(args.iter()), |r| r.get::<_, String>(0))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        ids.into_iter().map(parse_id).collect()
     }
 }

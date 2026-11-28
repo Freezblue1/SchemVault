@@ -2,6 +2,7 @@
 
 mod categories;
 mod fields;
+mod filter;
 mod schematics;
 mod search;
 mod values;
@@ -15,6 +16,9 @@ use uuid::Uuid;
 
 pub use categories::{Category, CategoryRepository, SqliteCategoryRepository};
 pub use fields::{Field, FieldKind, FieldOption, FieldRepository, NewField, SqliteFieldRepository};
+pub use filter::{
+    Builtins, CategoryFilter, Condition, FilterDefinition, QueryResult, Range, Sort, SortKey, VersionSpan,
+};
 pub use values::{FieldValue, FieldValueEntry, ItemRate};
 pub use schematics::{
     HashMatch, Material, NewSchematic, SchematicDetail, SchematicEdit, SchematicRepository, SchematicSummary,

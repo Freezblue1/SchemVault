@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use schematic_vault_lib::db::{Db, SchematicRepository, SqliteSchematicRepository};
+use schematic_vault_lib::db::{FilterDefinition, Sort, Db, SchematicRepository, SqliteSchematicRepository};
 use schematic_vault_lib::import::{import_paths, ImportProgress, ImportReport};
 use schematic_vault_lib::library::FileStore;
 
@@ -41,7 +41,7 @@ fn imports_fixture_folder() {
     assert!(report.failed.is_empty() && report.duplicates.is_empty());
     assert_eq!(progress.last().map(|p| (p.done, p.total)), Some((8, 8)));
 
-    let list = env.repo.list().unwrap();
+    let list = env.repo.query(&FilterDefinition::default(), &Sort::default()).unwrap().items;
     let names: Vec<&str> = list.iter().map(|s| s.name.as_str()).collect();
     assert!(names.contains(&"72k岩浆机v2"));
     assert!(names.contains(&"The S.S.S v1.1.2"), "Unnamed falls back to filename: {names:?}");
@@ -69,7 +69,7 @@ fn second_import_reports_duplicates() {
     assert!(report.imported.is_empty());
     assert_eq!(report.duplicates.len(), 8);
     assert!(report.duplicates.iter().all(|d| !d.previously_deleted));
-    assert_eq!(env.repo.list().unwrap().len(), 8);
+    assert_eq!(env.repo.query(&FilterDefinition::default(), &Sort::default()).unwrap().items.len(), 8);
 }
 
 #[test]

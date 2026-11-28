@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use common::{file_repos, repos, repos_on, sample, Repos};
 use schematic_vault_lib::db::{
-    CategoryRepository, Db, FieldKind, FieldRepository, FieldValue, ItemRate, NewField, SchematicEdit,
+    CategoryRepository, Db, FieldKind, FilterDefinition, Sort, FieldRepository, FieldValue, ItemRate, NewField, SchematicEdit,
     SchematicRepository,
 };
 use schematic_vault_lib::import::import_paths;
@@ -13,13 +13,9 @@ use serde_json::json;
 use uuid::Uuid;
 
 fn search(r: &Repos, q: &str) -> Vec<String> {
-    let mut names: Vec<String> = r
-        .schematics
-        .search(q)
-        .unwrap()
-        .into_iter()
-        .map(|id| r.schematics.get(id).unwrap().unwrap().name)
-        .collect();
+    let filter = FilterDefinition { search: q.into(), ..FilterDefinition::default() };
+    let mut names: Vec<String> =
+        r.schematics.query(&filter, &Sort::default()).unwrap().items.into_iter().map(|s| s.name).collect();
     names.sort();
     names
 }

@@ -1,4 +1,4 @@
-use schematic_vault_lib::db::{Db, NewSchematic, SchematicRepository, SqliteSchematicRepository};
+use schematic_vault_lib::db::{FilterDefinition, Sort, Db, NewSchematic, SchematicRepository, SqliteSchematicRepository};
 use schematic_vault_lib::library::{sha256_hex, FileStore};
 
 fn sample(hash: &str) -> NewSchematic {
@@ -43,7 +43,7 @@ fn insert_then_list_and_get() {
     let repo = repo();
     let id = repo.insert_imported(&sample("ab12")).unwrap();
 
-    let list = repo.list().unwrap();
+    let list = repo.query(&FilterDefinition::default(), &Sort::default()).unwrap().items;
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].id, id);
     assert_eq!(list[0].name, "Iron Farm");
@@ -67,7 +67,7 @@ fn soft_deleted_hidden_from_list_and_get() {
     let repo = repo();
     let id = repo.insert_imported(&sample("cd34")).unwrap();
     repo.soft_delete(id).unwrap();
-    assert!(repo.list().unwrap().is_empty());
+    assert!(repo.query(&FilterDefinition::default(), &Sort::default()).unwrap().items.is_empty());
     assert!(repo.get(id).unwrap().is_none());
 }
 
