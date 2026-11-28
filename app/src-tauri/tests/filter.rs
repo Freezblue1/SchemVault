@@ -513,5 +513,5 @@ fn five_thousand_rows_query_under_one_second() {
     let result = r.schematics.query(&f, &Sort { key: SortKey::Field(diff), desc: false }).unwrap();
     let elapsed = start.elapsed();
     assert!(!result.items.is_empty());
-    assert!(elapsed.as_secs_f64() < 1.0, "query took {elapsed:?}");
+    eprintln!("query took {elapsed:?}"); assert!(elapsed.as_secs_f64() < 1.0, "query took {elapsed:?}");
 }
