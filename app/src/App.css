@@ -338,3 +338,52 @@ button.danger { background: var(--redstone); border-color: var(--redstone); colo
 .version-range span { color: var(--muted); }
 .form-error { color: var(--redstone); margin: 0; }
 .form-actions { display: flex; justify-content: flex-end; gap: 0.5rem; position: sticky; bottom: -1.25rem; padding: 0.75rem 0; background: var(--panel); }
+
+/* Manage categories and fields */
+.library-notice { display: flex; align-items: center; gap: 0.5rem; margin: 0.75rem; }
+.library-notice .icon-button { margin-left: auto; }
+.manage { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.manage-head {
+  display: flex; align-items: center; gap: 1rem;
+  padding: 0.75rem 1.25rem; background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.manage-head h2 { font-size: var(--step-1); }
+.manage-head button, .category-tools button, .add-row button {
+  padding: 0.35rem 0.8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer;
+}
+.manage-head button:hover, .category-tools button:hover:not(:disabled), .add-row button:hover { border-color: var(--copper); }
+.manage-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px 1fr; }
+.manage-categories { overflow: auto; padding: 1rem; background: var(--panel); border-right: 1px solid var(--line); display: grid; align-content: start; gap: 0.75rem; }
+.manage-categories ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
+.manage-categories li { display: flex; align-items: center; gap: 0.4rem; padding-right: 0.5rem; border-radius: 6px; }
+.manage-categories li.selected { background: var(--copper-soft); box-shadow: inset 3px 0 0 var(--copper); }
+.manage-pick { flex: 1; text-align: left; border: 0; background: none; padding: 0.45rem 0.6rem; cursor: pointer; font-weight: 700; }
+.manage-fields { overflow: auto; padding: 1.25rem 1.5rem; display: grid; align-content: start; gap: 1rem; max-width: 52rem; }
+.category-tools { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.category-tools .inline-name { font-size: var(--step-1); font-weight: 700; max-width: 18rem; }
+.inline-name {
+  min-width: 0; padding: 0.25rem 0.4rem; border: 1px solid transparent; border-radius: 5px;
+  background: transparent; color: var(--ink); font: inherit;
+}
+.inline-name:hover { border-color: var(--line); }
+.inline-name:focus { border-color: var(--copper); background: var(--stone); outline: none; }
+.field-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.field-row { padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); display: grid; gap: 0.5rem; }
+.field-row-head { display: flex; align-items: center; gap: 0.35rem; }
+.field-row-head .inline-name { flex: 1; font-weight: 700; }
+.kind-label { color: var(--muted); font-size: var(--step--1); white-space: nowrap; margin-right: 0.5rem; }
+.options-editor { display: grid; gap: 0.4rem; padding-left: 0.5rem; }
+.option-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+.option-rows li { display: flex; align-items: center; gap: 0.35rem; }
+.option-rows .inline-name { flex: 1; }
+.option-rows select { padding: 0.15rem 0.3rem; border: 1px solid var(--line); border-radius: 5px; background: var(--stone); color: var(--ink); font: inherit; font-size: var(--step--1); }
+.add-row { display: flex; gap: 0.4rem; }
+.add-row input, .add-row select {
+  flex: 1; min-width: 0; padding: 0.35rem 0.5rem; border: 1px solid var(--line); border-radius: 5px;
+  background: var(--stone); color: var(--ink); font: inherit;
+}
+.add-field select { flex: 0 1 13rem; }
+.config-row { display: flex; gap: 0.5rem; flex-wrap: wrap; padding-left: 0.5rem; font-size: var(--step--1); color: var(--muted); }
+.config-row label { display: grid; gap: 0.15rem; }
+.config-row input { width: 5.5rem; padding: 0.2rem 0.35rem; border: 1px solid var(--line); border-radius: 5px; background: var(--stone); color: var(--ink); font: inherit; }
+.icon-button:disabled { opacity: 0.35; cursor: default; }

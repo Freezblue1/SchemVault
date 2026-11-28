@@ -22,6 +22,7 @@ import { DetailPanel } from "./components/DetailPanel";
 import { ImportReport } from "./components/ImportReport";
 import { FilterPanel } from "./components/FilterPanel";
 import { SavedFilters } from "./components/SavedFilters";
+import { ManageScreen } from "./components/ManageScreen";
 
 export default function App() {
   const queryClient = useQueryClient();
@@ -35,7 +36,9 @@ export default function App() {
   });
   const items = data?.items ?? [];
   const [showFilters, setShowFilters] = useState(true);
-  const { data: categories = [] } = useQuery({ queryKey: ["categories"], queryFn: listCategories });
+  const { data: categories = [], isSuccess: categoriesLoaded } = useQuery({ queryKey: ["categories"], queryFn: listCategories });
+  const [managing, setManaging] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const fieldCategory = filter.category && filter.category !== "none" ? filter.category : null;
   const { data: fields = [] } = useQuery({ queryKey: ["fields", fieldCategory], queryFn: () => listFields(fieldCategory) });
   const { data: versions = [] } = useQuery({ queryKey: ["versions"], queryFn: listVersionChoices, staleTime: Infinity });
@@ -54,6 +57,15 @@ export default function App() {
   }, [searchText]);
 
   const filtering = filter.category !== null || activeCount(filter) > 0;
+
+  // A filter pointing at a category that no longer exists (deleted, or from an old saved filter)
+  // falls back to all categories instead of showing an empty library.
+  useEffect(() => {
+    const c = filter.category;
+    if (!categoriesLoaded || c === null || c === "none" || categories.some((x) => x.id === c)) return;
+    setFilter((f) => ({ ...f, category: null, conditions: [] }));
+    setNotice("The category this filter used was deleted, so all categories are shown.");
+  }, [categoriesLoaded, categories, filter.category]);
 
   async function runImport(paths: string[]) {
     if (!paths.length || busy.current) return;
@@ -116,7 +128,16 @@ export default function App() {
   /** Filter changes from the panel or a saved filter; keeps the search box in step. */
   function applyFilter(next: FilterDefinition) {
     if (next.search !== searchText) setSearchText(next.search);
+    setNotice(null);
     setFilter(next);
+  }
+
+  if (managing) {
+    return (
+      <div className="app">
+        <ManageScreen onClose={() => setManaging(false)} />
+      </div>
+    );
   }
 
   return (
@@ -170,9 +191,18 @@ export default function App() {
             dropped={data?.droppedConditions ?? []}
             findItems={searchItems}
             onChange={applyFilter}
+            onManage={() => setManaging(true)}
           />
         )}
         <section className="library" aria-label="Library">
+          {notice && (
+            <p className="notice library-notice" role="status">
+              {notice}
+              <button type="button" className="icon-button" aria-label="Dismiss" onClick={() => setNotice(null)}>
+                ✕
+              </button>
+            </p>
+          )}
           {error ? (
             <p className="empty">The library couldn't be loaded: {String(error)}</p>
           ) : isPending ? null : items.length === 0 && filtering ? (
