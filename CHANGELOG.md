@@ -4,6 +4,18 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Added — Phase 2 Part A: Library & filters
+- One field system for everything category-specific, with eight field types: text, number, number range, yes/no, single choice, tags (multiple choice), items with rates, and version range. Each option of a choice or tags field can have a color.
+- Pre-made fields for Farm (output items, supported versions, difficulty, Carpet required, Carpet rules, other required mods, AFK requirements, how it works), Building (style, size, type) and Tree (species, size, origin). They are ordinary fields you can rename, reorder or delete.
+- A manage screen for categories and fields: add, rename, reorder and delete categories, fields and options; set number limits and units; choose short or long text. Deleting a category moves its schematics to "No category". Nothing is ever hard-deleted.
+- Edit form in the detail panel: name, category, author, source link, description, notes, favorite, and every field of the category. Tags can be created by typing; items are picked by name with a rate per hour; version ranges can be left open ("and newer").
+- A filter panel built from the selected category's fields, plus built-in filters: compatible with a version, favorites only, size and block-count ranges. Tags ticked in one group match either; different filters must all match.
+- "Compatible with" uses the category's version-range field, and falls back to the version the file was saved in when the field is missing or empty.
+- Search over names, authors, descriptions, notes, filenames, text fields, tags and output items. It matches substrings, so Chinese names like 72k岩浆机v2 are found by "岩浆".
+- Saved filters you can name, apply, rename and delete. A filter that refers to a removed field or category still works and says what was ignored.
+- Sorting by any column, done in the database. Favorites can be starred from the table. Schematics can be deleted from the detail panel, with a confirm.
+- The Minecraft item list and English names are read from your installed game (CurseForge or the official launcher) while the app runs. Nothing from the game is shipped with the app.
+
 ## [0.1.0] - 2026-11-27 — Phase 1: Foundations
 
 ### Added

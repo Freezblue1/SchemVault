@@ -32,10 +32,10 @@ pub fn run() {
             });
             // Reading the game jar takes a moment; the item picker works by id until it's done.
             std::thread::spawn(move || {
-                if let Some(jar) = gamedata::find_client_jar(&gamedata::default_roots()) {
-                    if let Ok(catalog) = ItemCatalog::from_jar(&jar) {
-                        *items.write().unwrap_or_else(|e| e.into_inner()) = catalog;
-                    }
+                if let Some(jar) = gamedata::find_client_jar(&gamedata::default_roots())
+                    && let Ok(catalog) = ItemCatalog::from_jar(&jar)
+                {
+                    *items.write().unwrap_or_else(|e| e.into_inner()) = catalog;
                 }
             });
             Ok(())

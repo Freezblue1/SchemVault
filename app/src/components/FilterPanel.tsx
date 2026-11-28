@@ -217,6 +217,11 @@ export function FilterPanel({ filter, categories, fields, versions, dropped, fin
           ))}
           <option value="none">No category</option>
         </select>
+        {onManage && (
+          <button type="button" className="link-button manage-link" onClick={onManage}>
+            Manage categories and fields
+          </button>
+        )}
       </div>
 
       <div className="filter-field">
@@ -288,11 +293,6 @@ export function FilterPanel({ filter, categories, fields, versions, dropped, fin
         {count > 0 && (
           <button type="button" className="link-button" onClick={() => onChange({ ...emptyFilter(), category: filter.category })}>
             Clear {count} {count === 1 ? "filter" : "filters"}
-          </button>
-        )}
-        {onManage && (
-          <button type="button" className="link-button" onClick={onManage}>
-            Manage categories and fields
           </button>
         )}
       </div>

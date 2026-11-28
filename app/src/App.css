@@ -387,3 +387,4 @@ button.danger { background: var(--redstone); border-color: var(--redstone); colo
 .config-row label { display: grid; gap: 0.15rem; }
 .config-row input { width: 5.5rem; padding: 0.2rem 0.35rem; border: 1px solid var(--line); border-radius: 5px; background: var(--stone); color: var(--ink); font: inherit; }
 .icon-button:disabled { opacity: 0.35; cursor: default; }
+.manage-link { margin-top: 0.1rem; justify-self: start; font-weight: 400; font-size: var(--step--1); }

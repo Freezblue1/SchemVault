@@ -88,15 +88,15 @@ pub(crate) fn write(
     value: Option<&FieldValue>,
     ts: &str,
 ) -> Result<()> {
-    if let Some(v) = value {
-        if v.kind() != field.kind {
-            return Err(DbError::Invalid(format!(
-                "{} expects a {} value, not {}",
-                field.name,
-                field.kind.as_str(),
-                v.kind().as_str()
-            )));
-        }
+    if let Some(v) = value
+        && v.kind() != field.kind
+    {
+        return Err(DbError::Invalid(format!(
+            "{} expects a {} value, not {}",
+            field.name,
+            field.kind.as_str(),
+            v.kind().as_str()
+        )));
     }
     let field_key = field.id.to_string();
     match value {
