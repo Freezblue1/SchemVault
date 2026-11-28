@@ -24,6 +24,79 @@ const RELEASES: &[(i32, &str)] = &[
 const FIRST_26_1: i32 = 4764;
 const FIRST_26_2: i32 = 4903;
 
+/// One entry in the version picker: a release ("1.20.4") or a whole release line ("1.20.x").
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionChoice {
+    pub label: String,
+    /// For a line, its first data version.
+    pub data_version: i32,
+    pub is_line: bool,
+}
+
+/// `major.minor` of a release label: "1.20.4" → "1.20", "26.2" → "26.2".
+fn line_of(label: &str) -> String {
+    label.split('.').take(2).collect::<Vec<_>>().join(".")
+}
+
+/// (line label like "1.20.x", first data version), ascending.
+fn lines() -> Vec<(String, i32)> {
+    let mut out: Vec<(String, i32)> = Vec::new();
+    for (dv, label) in RELEASES {
+        let line = format!("{}.x", line_of(label));
+        if out.last().map(|(l, _)| l != &line).unwrap_or(true) {
+            out.push((line, *dv));
+        }
+    }
+    // 26.1 has no exact release entries (see module docs), only its first snapshot.
+    out.push(("26.1.x".into(), FIRST_26_1));
+    out.sort_by_key(|(_, dv)| *dv);
+    out
+}
+
+/// Every release plus one entry per release line, ascending; a line comes right before its first release.
+pub fn version_choices() -> Vec<VersionChoice> {
+    let mut out = Vec::new();
+    for (line, first) in lines() {
+        out.push(VersionChoice { label: line.clone(), data_version: first, is_line: true });
+        let prefix = line.trim_end_matches(".x");
+        for (dv, label) in RELEASES.iter().filter(|(_, l)| line_of(l) == prefix) {
+            out.push(VersionChoice { label: label.to_string(), data_version: *dv, is_line: false });
+        }
+    }
+    out
+}
+
+/// Data version of an exact release, or the first data version of a line ("1.21.x").
+pub fn data_version_of(label: &str) -> Option<i32> {
+    RELEASES
+        .iter()
+        .find(|(_, l)| *l == label)
+        .map(|(dv, _)| *dv)
+        .or_else(|| lines().into_iter().find(|(l, _)| l == label).map(|(_, dv)| dv))
+}
+
+/// Inclusive data-version bounds of a range. A line as the upper end covers all its patches
+/// (up to the next line); the newest line, or no upper end, is open (`None`).
+/// `None` if a label is unknown or the range is backwards.
+pub fn range_bounds(from: &str, to: Option<&str>) -> Option<(i32, Option<i32>)> {
+    let lo = data_version_of(from)?;
+    let hi = match to {
+        None => None,
+        Some(t) => {
+            let lines = lines();
+            match lines.iter().position(|(l, _)| l == t) {
+                Some(i) => lines.get(i + 1).map(|(_, next)| next - 1),
+                None => Some(RELEASES.iter().find(|(_, l)| *l == t)?.0),
+            }
+        }
+    };
+    match hi {
+        Some(h) if h < lo => None,
+        _ => Some((lo, hi)),
+    }
+}
+
 pub fn mc_version_label(data_version: i32) -> String {
     if data_version <= 0 {
         return "unknown".into();
@@ -35,5 +108,51 @@ pub fn mc_version_label(data_version: i32) -> String {
         Ok(i) => RELEASES[i].1.to_string(),
         Err(0) => "pre-1.12".into(),
         Err(i) => format!("~{}", RELEASES[i - 1].1),
+    }
+}
+
+#[cfg(test)]
+mod range_tests {
+    use super::*;
+
+    #[test]
+    fn range_of_releases() {
+        assert_eq!(range_bounds("1.17", Some("1.20.4")), Some((2724, Some(3700))));
+    }
+    #[test]
+    fn line_end_includes_patches() {
+        assert_eq!(range_bounds("1.20", Some("1.21.x")), Some((3463, Some(4763))));
+    }
+    #[test]
+    fn open_end() {
+        assert_eq!(range_bounds("1.20", None), Some((3463, None)));
+    }
+    #[test]
+    fn newest_line_is_open() {
+        assert_eq!(range_bounds("1.21", Some("26.2.x")), Some((3953, None)));
+    }
+    #[test]
+    fn line_26_1_bounds() {
+        assert_eq!(range_bounds("26.1.x", Some("26.1.x")), Some((4764, Some(4902))));
+    }
+    #[test]
+    fn bad_ranges() {
+        assert_eq!(range_bounds("1.99", None), None);
+        assert_eq!(range_bounds("1.21", Some("1.20")), None);
+    }
+    #[test]
+    fn choices_have_lines_before_releases() {
+        let c = version_choices();
+        let i = c.iter().position(|v| v.label == "1.20.x").unwrap();
+        assert_eq!(c[i + 1].label, "1.20");
+        assert!(c[i].is_line && !c[i + 1].is_line);
+        assert!(c.iter().any(|v| v.label == "26.1.x"));
+        assert!(!c.iter().any(|v| v.label == "26.1"));
+    }
+    #[test]
+    fn data_version_of_release_and_line() {
+        assert_eq!(data_version_of("1.20.4"), Some(3700));
+        assert_eq!(data_version_of("1.21.x"), Some(3953));
+        assert_eq!(data_version_of("nope"), None);
     }
 }
