@@ -27,7 +27,7 @@ vi.mock("./api/vault", () => ({
   querySchematics: (f: FilterDefinition, s: Sort, include: string[]) => querySchematics(f, s, include),
   listAllFields: vi.fn(async () => allFields),
   listCategories: vi.fn(async () => [{ id: "farm", name: "Farm", sortOrder: 1, schematicCount: 0 }]),
-  listFields: vi.fn(async () => []),
+  listFields: vi.fn(async (c: string | null) => (c === "farm" ? allFields : [])),
   listVersionChoices: vi.fn(async () => []),
   listSavedFilters: vi.fn(async () => [{ id: "s1", name: "Old filter", definition: staleFilter, sortOrder: 1 }]),
   searchItems: vi.fn(async () => []),
@@ -54,6 +54,30 @@ describe("App", () => {
   beforeEach(() => {
     localStorage.clear();
     querySchematics.mockClear();
+  });
+
+  it("deleted field column disappears", async () => {
+    localStorage.setItem("schematic-vault.columns.farm", JSON.stringify(["diff", "gone"]));
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("option", { name: "Farm" });
+    await user.selectOptions(screen.getByLabelText("Category"), "Farm");
+    expect(await screen.findByRole("columnheader", { name: /difficulty/i })).toBeInTheDocument();
+    await vi.waitFor(() => expect(lastQuery()[2]).toEqual(["diff"]));
+    expect(screen.queryByRole("columnheader", { name: /biome/i })).not.toBeInTheDocument();
+  });
+
+  it("column picker shows only with a category and remembers the choice", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+    expect(screen.queryByText("Columns")).not.toBeInTheDocument();
+    await screen.findByRole("option", { name: "Farm" });
+    await user.selectOptions(screen.getByLabelText("Category"), "Farm");
+    await user.click(await screen.findByText("Columns"));
+    await user.click(screen.getByRole("checkbox", { name: "Biome" }));
+    expect(await screen.findByRole("columnheader", { name: /biome/i })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("schematic-vault.columns.farm")!)).toEqual(["biome"]);
   });
 
   it("grid view asks for tag values, shows cards and is remembered", async () => {

@@ -16,7 +16,7 @@ import {
   type FieldValue,
   type SchematicEdit,
 } from "../api/vault";
-import { formatSize, itemLabel } from "../format";
+import { formatFieldValue, formatItemRate, formatSize, itemLabel } from "../format";
 import { DimensionBox } from "./DimensionBox";
 import { ItemIcon } from "./ItemIcon";
 import { EditForm, type ValueChange } from "./EditForm";
@@ -36,9 +36,9 @@ function FieldValueView({ field, value }: { field: Field; value: FieldValue }) {
         </>
       );
     case "number_range":
-      return <>{`${value.value.min.toLocaleString()} – ${value.value.max.toLocaleString()}`}</>;
     case "boolean":
-      return <>{value.value ? "Yes" : "No"}</>;
+    case "version_range":
+      return <>{formatFieldValue(field, value)}</>;
     case "single_choice":
     case "tags": {
       const ids = value.kind === "tags" ? value.value : [value.value];
@@ -62,13 +62,11 @@ function FieldValueView({ field, value }: { field: Field; value: FieldValue }) {
           {value.value.map((it) => (
             <li key={it.itemId} className="with-icon">
               <ItemIcon itemId={it.itemId} />
-              <span>{it.rate != null ? `${itemLabel(it.itemId)} — ${it.rate.toLocaleString()}/h` : itemLabel(it.itemId)}</span>
+              <span>{formatItemRate(it)}</span>
             </li>
           ))}
         </ul>
       );
-    case "version_range":
-      return <>{value.value.to ? `${value.value.from} – ${value.value.to}` : `${value.value.from} and newer`}</>;
   }
 }
 

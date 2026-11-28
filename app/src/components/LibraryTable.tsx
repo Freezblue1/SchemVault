@@ -1,5 +1,5 @@
-import type { SchematicSummary, Sort, SortKey } from "../api/vault";
-import { formatSize } from "../format";
+import type { Field, SchematicSummary, Sort, SortKey } from "../api/vault";
+import { formatFieldValue, formatSize } from "../format";
 
 type BuiltinKey = Exclude<SortKey, { field: string }>;
 
@@ -21,11 +21,38 @@ interface Props {
   sort: Sort;
   onSortChange: (sort: Sort) => void;
   onToggleFavorite: (id: string, favorite: boolean) => void;
+  /** Category fields shown as extra columns after Category; values come in `fieldValues`. */
+  columns?: Field[];
 }
 
-export function LibraryTable({ items, selectedId, onSelect, sort, onSortChange, onToggleFavorite }: Props) {
-  const toggle = (key: BuiltinKey) =>
-    onSortChange(sort.key === key ? { key, desc: !sort.desc } : { key, desc: false });
+const sameKey = (a: SortKey, b: SortKey) =>
+  typeof a === "string" || typeof b === "string" ? a === b : a.field === b.field;
+
+function SortHeader({ label, numeric, sortKey, sort, onSortChange }: {
+  label: string;
+  numeric?: boolean;
+  sortKey: SortKey;
+  sort: Sort;
+  onSortChange: (sort: Sort) => void;
+}) {
+  const active = sameKey(sort.key, sortKey);
+  return (
+    <th className={numeric ? "num" : undefined} aria-sort={active ? (sort.desc ? "descending" : "ascending") : "none"}>
+      <button type="button" onClick={() => onSortChange(active ? { key: sortKey, desc: !sort.desc } : { key: sortKey, desc: false })}>
+        {label}
+        <span className="sort-mark" aria-hidden="true">
+          {active ? (sort.desc ? "▼" : "▲") : ""}
+        </span>
+      </button>
+    </th>
+  );
+}
+
+export function LibraryTable({ items, selectedId, onSelect, sort, onSortChange, onToggleFavorite, columns = [] }: Props) {
+  const [first, second, ...rest] = COLUMNS;
+  const header = (c: (typeof COLUMNS)[number]) => (
+    <SortHeader key={c.key} label={c.label} numeric={c.numeric} sortKey={c.key} sort={sort} onSortChange={onSortChange} />
+  );
 
   return (
     <table className="library-table">
@@ -34,23 +61,19 @@ export function LibraryTable({ items, selectedId, onSelect, sort, onSortChange, 
           <th className="fav-col">
             <span className="visually-hidden">Favorite</span>
           </th>
-          {COLUMNS.map((c) => {
-            const active = sort.key === c.key;
-            return (
-              <th
-                key={c.key}
-                className={c.numeric ? "num" : undefined}
-                aria-sort={active ? (sort.desc ? "descending" : "ascending") : "none"}
-              >
-                <button type="button" onClick={() => toggle(c.key)}>
-                  {c.label}
-                  <span className="sort-mark" aria-hidden="true">
-                    {active ? (sort.desc ? "▼" : "▲") : ""}
-                  </span>
-                </button>
-              </th>
-            );
-          })}
+          {header(first)}
+          {header(second)}
+          {columns.map((f) => (
+            <SortHeader
+              key={f.id}
+              label={f.name}
+              numeric={f.kind === "number" || f.kind === "number_range"}
+              sortKey={{ field: f.id }}
+              sort={sort}
+              onSortChange={onSortChange}
+            />
+          ))}
+          {rest.map(header)}
         </tr>
       </thead>
       <tbody>
@@ -83,6 +106,14 @@ export function LibraryTable({ items, selectedId, onSelect, sort, onSortChange, 
             </td>
             <td className="name">{s.name}</td>
             <td className={s.categoryName ? undefined : "muted"}>{s.categoryName ?? "No category"}</td>
+            {columns.map((f) => {
+              const v = s.fieldValues.find((x) => x.fieldId === f.id);
+              return (
+                <td key={f.id} className={f.kind === "number" || f.kind === "number_range" ? "num field-cell" : "field-cell"}>
+                  {v ? formatFieldValue(f, v.value) : ""}
+                </td>
+              );
+            })}
             <td>{s.author}</td>
             <td>{s.mcVersion}</td>
             <td className="num">{formatSize(s.size)}</td>

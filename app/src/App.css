@@ -452,3 +452,20 @@ button.danger { background: var(--redstone); border-color: var(--redstone); colo
   position: absolute; top: 0.35rem; right: 0.35rem;
   background: color-mix(in srgb, var(--panel) 85%, transparent); border-radius: 999px;
 }
+
+/* Column picker */
+.grid-toolbar:has(.column-picker) { justify-content: flex-start; }
+.column-picker { position: relative; font-size: var(--step--1); }
+.column-picker summary {
+  list-style: none; cursor: pointer; padding: 0.25rem 0.6rem;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
+}
+.column-picker summary::-webkit-details-marker { display: none; }
+.column-picker summary:hover, .column-picker[open] summary { border-color: var(--copper); }
+.column-menu {
+  position: absolute; top: calc(100% + 0.25rem); left: 0; z-index: 2; min-width: 14rem;
+  display: grid; gap: 0.3rem; padding: 0.5rem 0.6rem;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.12);
+}
+.library-table td.field-cell { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }

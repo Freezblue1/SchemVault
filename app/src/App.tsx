@@ -21,7 +21,8 @@ import { activeCount, emptyFilter } from "./filters";
 import { LibraryTable } from "./components/LibraryTable";
 import { LibraryGrid } from "./components/LibraryGrid";
 import { SortMenu } from "./components/SortMenu";
-import { loadView, saveView, type View } from "./viewPrefs";
+import { ColumnPicker } from "./components/ColumnPicker";
+import { loadColumns, loadView, saveColumns, saveView, type View } from "./viewPrefs";
 import { DetailPanel } from "./components/DetailPanel";
 import { ImportReport } from "./components/ImportReport";
 import { FilterPanel } from "./components/FilterPanel";
@@ -51,7 +52,16 @@ export default function App() {
     enabled: view === "grid" && !fieldCategory,
   });
   const chipFields = (fieldCategory ? fields : allFields).filter((f) => f.kind === "tags" || f.kind === "single_choice");
-  const includeFields = view === "grid" ? chipFields.map((f) => f.id) : [];
+  // Table columns chosen per category. Ids of deleted fields simply match no live field.
+  const [columnPrefs, setColumnPrefs] = useState<Record<string, string[]>>({});
+  const chosenColumns = fieldCategory ? (columnPrefs[fieldCategory] ?? loadColumns(fieldCategory)) : [];
+  const columns = fields.filter((f) => chosenColumns.includes(f.id));
+  const chooseColumns = (ids: string[]) => {
+    if (!fieldCategory) return;
+    saveColumns(fieldCategory, ids);
+    setColumnPrefs((p) => ({ ...p, [fieldCategory]: ids }));
+  };
+  const includeFields = view === "grid" ? chipFields.map((f) => f.id) : columns.map((f) => f.id);
   const { data, isPending, error } = useQuery({
     queryKey: ["schematics", filter, sort, includeFields],
     queryFn: () => querySchematics(filter, sort, includeFields),
@@ -257,14 +267,22 @@ export default function App() {
               />
             </>
           ) : (
-            <LibraryTable
-              items={items}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-              sort={sort}
-              onSortChange={setSort}
-              onToggleFavorite={(id, fav) => void toggleFavorite(id, fav)}
-            />
+            <>
+              {fieldCategory && (
+                <div className="grid-toolbar">
+                  <ColumnPicker fields={fields} chosen={chosenColumns} onChange={chooseColumns} />
+                </div>
+              )}
+              <LibraryTable
+                columns={columns}
+                items={items}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                sort={sort}
+                onSortChange={setSort}
+                onToggleFavorite={(id, fav) => void toggleFavorite(id, fav)}
+              />
+            </>
           )}
         </section>
         {selectedId && <DetailPanel id={selectedId} onClose={() => setSelectedId(null)} />}
