@@ -261,6 +261,71 @@ export const deleteSavedFilter = (id: string) => invoke<void>("delete_saved_filt
 export const listVersionChoices = () => invoke<VersionChoice[]>("list_version_choices");
 export const searchItems = (query: string, limit = 20) => invoke<ItemInfo[]>("search_items", { query, limit });
 
+// ---- Color schemes ----
+
+export interface SchemeLine {
+  source: string;
+  target: string;
+  /** Used when the target doesn't exist in the schematic's version. */
+  fallback: string | null;
+}
+
+export interface Scheme {
+  /** `builtin:<color>` or a user scheme's id. */
+  key: string;
+  name: string;
+  builtin: boolean;
+  lines: SchemeLine[];
+}
+
+export type LineOutcome =
+  | { kind: "replaced"; target: string }
+  | { kind: "fallback"; target: string }
+  | { kind: "keptMissing"; target: string }
+  | { kind: "protected" }
+  | { kind: "notPresent" };
+
+export type Trait = "spawning" | "transparency" | "light" | "slipperiness" | "blastResistance";
+
+export type RecolorWarning =
+  | { kind: "changes"; what: Trait; from: string; to: string }
+  | { kind: "notChecked"; block: string };
+
+export interface SourceChange {
+  source: string;
+  count: number;
+  outcome: LineOutcome;
+  warnings: RecolorWarning[];
+}
+
+export interface RecolorPlan {
+  tableVersion: string;
+  tableNote: "unknownVersion" | "olderThanTables" | null;
+  changes: SourceChange[];
+  before: Record<string, number>;
+  after: Record<string, number>;
+}
+
+export interface BlockChoice {
+  id: string;
+  name: string;
+}
+
+export const listColorSchemes = () => invoke<Scheme[]>("list_color_schemes");
+export const createColorScheme = (name: string) => invoke<Scheme>("create_color_scheme", { name });
+export const renameColorScheme = (key: string, name: string) => invoke<void>("rename_color_scheme", { key, name });
+export const duplicateColorScheme = (key: string) => invoke<Scheme>("duplicate_color_scheme", { key });
+export const deleteColorScheme = (key: string) => invoke<void>("delete_color_scheme", { key });
+export const setSchemeLines = (key: string, lines: SchemeLine[]) => invoke<void>("set_scheme_lines", { key, lines });
+export const getProtectedBlocks = (schematicId: string) => invoke<string[]>("get_protected_blocks", { schematicId });
+export const setProtectedBlocks = (schematicId: string, blocks: string[]) =>
+  invoke<void>("set_protected_blocks", { schematicId, blocks });
+export const planRecolor = (schematicId: string, schemeKey: string) =>
+  invoke<RecolorPlan>("plan_recolor", { schematicId, schemeKey });
+export const saveRecolor = (schematicId: string, schemeKey: string, path: string) =>
+  invoke<RecolorPlan>("save_recolor", { schematicId, schemeKey, path });
+export const searchBlocks = (query: string, limit = 20) => invoke<BlockChoice[]>("search_blocks", { query, limit });
+
 export const importPaths = (paths: string[]) => invoke<ImportReport>("import_paths", { paths });
 export const onImportProgress = (cb: (p: ImportProgress) => void): Promise<UnlistenFn> =>
   listen<ImportProgress>("import://progress", (e) => cb(e.payload));

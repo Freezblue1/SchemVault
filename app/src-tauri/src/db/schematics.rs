@@ -115,6 +115,8 @@ pub trait SchematicRepository: Send + Sync {
     fn get(&self, id: Uuid) -> Result<Option<SchematicDetail>>;
     fn find_by_hash(&self, sha256: &str) -> Result<Option<HashMatch>>;
     fn soft_delete(&self, id: Uuid) -> Result<()>;
+    /// Where the original file is kept, relative to the data folder; `None` once deleted.
+    fn stored_path(&self, id: Uuid) -> Result<Option<String>>;
     /// Saves the editable built-in fields. Changing the category keeps the old category's values.
     fn update(&self, id: Uuid, edit: &SchematicEdit) -> Result<()>;
     /// Sets or clears (`None`, empty text or empty list) one field's value.
@@ -201,6 +203,19 @@ impl SchematicRepository for SqliteSchematicRepository {
 
     fn query(&self, filter: &FilterDefinition, sort: &Sort, include_fields: &[Uuid]) -> Result<QueryResult> {
         filter::run(&self.db.conn(), filter, sort, include_fields)
+    }
+
+    fn stored_path(&self, id: Uuid) -> Result<Option<String>> {
+        Ok(self
+            .db
+            .conn()
+            .query_row(
+                "SELECT f.stored_path FROM schematic_files f JOIN schematics s ON s.id = f.schematic_id
+                 WHERE f.schematic_id = ?1 AND f.kind = 'original' AND f.deleted_at IS NULL AND s.deleted_at IS NULL",
+                [id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()?)
     }
 
     fn preview_png(&self, id: Uuid) -> Result<Option<Vec<u8>>> {
@@ -321,7 +336,7 @@ impl SchematicRepository for SqliteSchematicRepository {
             params![ts, key],
         )?;
         tx.execute("DELETE FROM search_text WHERE schematic_id = ?1", [&key])?;
-        for table in ["schematic_files", "materials", "previews", "field_values"] {
+        for table in ["schematic_files", "materials", "previews", "field_values", "protected_blocks"] {
             tx.execute(
                 &format!("UPDATE {table} SET deleted_at = ?1, updated_at = ?1 WHERE schematic_id = ?2 AND deleted_at IS NULL"),
                 params![ts, key],

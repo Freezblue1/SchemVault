@@ -92,6 +92,45 @@ pub struct RecolorPlan {
     pub after: BTreeMap<String, u64>,
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum SaveError {
+    #[error("{0}")]
+    Litematic(#[from] LitematicError),
+    #[error("could not write the file: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("choose a folder outside the library; its files are kept exactly as imported")]
+    InsideLibrary,
+}
+
+/// Recolors `original` (a .litematic file's bytes) and writes the result to `dest`, through a
+/// temp file in the same folder. Refuses any destination inside `library_dir`.
+pub fn save_to(
+    original: &[u8],
+    scheme: &Scheme,
+    protected: &[String],
+    dest: &std::path::Path,
+    library_dir: &std::path::Path,
+) -> Result<RecolorPlan, SaveError> {
+    let parent = dest.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+    let parent = std::fs::canonicalize(parent)?;
+    if let Ok(lib) = std::fs::canonicalize(library_dir)
+        && parent.starts_with(&lib)
+    {
+        return Err(SaveError::InsideLibrary);
+    }
+    let lit = Litematic::from_bytes(original)?;
+    let (out, plan) = apply(&lit, scheme, protected)?;
+    let bytes = out.to_bytes()?;
+    let file_name = dest.file_name().ok_or_else(|| std::io::Error::other("no file name"))?;
+    let tmp = parent.join(format!(".{}.tmp", file_name.to_string_lossy()));
+    std::fs::write(&tmp, &bytes)?;
+    if let Err(e) = std::fs::rename(&tmp, parent.join(file_name)) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.into());
+    }
+    Ok(plan)
+}
+
 /// `minecraft:stone` / `stone` → `stone`; other namespaces → `None`.
 pub(crate) fn short_id(id: &str) -> Option<&str> {
     match id.split_once(':') {

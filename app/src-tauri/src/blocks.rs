@@ -49,6 +49,44 @@ impl BlockTable {
     }
 }
 
+/// A block offered by the scheme editor's search.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockChoice {
+    /// No namespace, e.g. `smooth_stone_slab`.
+    pub id: String,
+    pub name: String,
+}
+
+/// Blocks of the newest version matching `query` (id or name, case-insensitive; spaces match
+/// underscores). Exact matches first, then prefixes, then the rest, each alphabetical.
+/// `name_of` gives an English name when one is known; otherwise one is made from the id.
+pub fn search(query: &str, limit: usize, name_of: impl Fn(&str) -> Option<String>) -> Vec<BlockChoice> {
+    let q = query.trim().to_lowercase().replace(' ', "_");
+    let q = q.strip_prefix("minecraft:").unwrap_or(&q).to_string();
+    let mut hits: Vec<(u8, BlockChoice)> = newest()
+        .ids()
+        .filter_map(|id| {
+            let name = name_of(id).unwrap_or_else(|| crate::gamedata::label_from_id(id));
+            let lname = name.to_lowercase().replace(' ', "_");
+            let rank = if q.is_empty() {
+                2
+            } else if id == q || lname == q {
+                0
+            } else if id.starts_with(&q) || lname.starts_with(&q) {
+                1
+            } else if id.contains(&q) || lname.contains(&q) {
+                2
+            } else {
+                return None;
+            };
+            Some((rank, BlockChoice { id: id.to_string(), name }))
+        })
+        .collect();
+    hits.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
+    hits.into_iter().take(limit).map(|(_, c)| c).collect()
+}
+
 /// Why a schematic was matched to a table other than its own version's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
