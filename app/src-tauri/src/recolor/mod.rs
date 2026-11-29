@@ -3,6 +3,7 @@
 //! entries that end up identical are merged.
 
 mod builtin;
+pub mod traits;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -140,6 +141,20 @@ fn resolve(line: &SchemeLine, table: &BlockTable) -> LineOutcome {
     }
 }
 
+/// What changes for a farm when `from` becomes `to`.
+fn swap_warnings(from: &BlockState, to: &BlockState) -> Vec<Warning> {
+    match (traits::of(from), traits::of(to)) {
+        (Some(a), Some(b)) => traits::differences(&a, &b)
+            .into_iter()
+            .map(|(what, from, to)| Warning::Changes { what, from, to })
+            .collect(),
+        (a, _) => {
+            let unknown = if a.is_none() { from } else { to };
+            vec![Warning::NotChecked { block: short_id(&unknown.name).unwrap_or(&unknown.name).to_string() }]
+        }
+    }
+}
+
 fn run(lit: &Litematic, scheme: &Scheme, protected: &[String]) -> Result<(Litematic, RecolorPlan), LitematicError> {
     let (table, table_note) = table_for(lit.header()?.data_version);
     let regions = lit.regions()?;
@@ -160,6 +175,7 @@ fn run(lit: &Litematic, scheme: &Scheme, protected: &[String]) -> Result<(Litema
     }
 
     let mut counts = vec![0u64; scheme.lines.len()];
+    let mut warnings: Vec<Vec<Warning>> = vec![Vec::new(); scheme.lines.len()];
     let mut out = lit.clone();
     let mut after_regions = Vec::with_capacity(regions.len());
     for region in &regions {
@@ -173,7 +189,15 @@ fn run(lit: &Litematic, scheme: &Scheme, protected: &[String]) -> Result<(Litema
                 Some((line, to)) => {
                     counts[*line] += count;
                     match to {
-                        Some(t) => map_state(state, t, table),
+                        Some(t) => {
+                            let mapped = map_state(state, t, table);
+                            for w in swap_warnings(state, &mapped) {
+                                if !warnings[*line].contains(&w) {
+                                    warnings[*line].push(w);
+                                }
+                            }
+                            mapped
+                        }
                         None => state.clone(),
                     }
                 }
@@ -202,11 +226,12 @@ fn run(lit: &Litematic, scheme: &Scheme, protected: &[String]) -> Result<(Litema
         .iter()
         .zip(outcomes)
         .zip(counts)
-        .map(|((line, outcome), count)| SourceChange {
+        .zip(warnings)
+        .map(|(((line, outcome), count), warnings)| SourceChange {
             source: short_id(&line.source).unwrap_or(&line.source).to_string(),
             count,
             outcome: if count == 0 { LineOutcome::NotPresent } else { outcome },
-            warnings: Vec::new(),
+            warnings,
         })
         .collect();
     let plan = RecolorPlan {

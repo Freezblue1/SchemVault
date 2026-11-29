@@ -5,7 +5,8 @@ use fastnbt::{LongArray, Value};
 use schematic_vault_lib::blocks::{tables, BlockTable};
 use schematic_vault_lib::litematic::codec;
 use schematic_vault_lib::litematic::{BlockState, Litematic};
-use schematic_vault_lib::recolor::{apply, builtin, builtin_schemes, map_state, plan, LineOutcome, Scheme, SchemeLine, SOURCE_PALETTE};
+use schematic_vault_lib::recolor::traits;
+use schematic_vault_lib::recolor::{apply, builtin, builtin_schemes, map_state, plan, LineOutcome, Scheme, SchemeLine, Trait, Warning, SOURCE_PALETTE};
 
 // ---- helpers ----
 
@@ -397,4 +398,76 @@ fn red_on_1_21_keeps_slabs_stairs_walls() {
     }
     let kept: Vec<&str> = p.changes.iter().filter(|c| matches!(c.outcome, LineOutcome::KeptMissing { .. })).map(|c| c.source.as_str()).collect();
     assert_eq!(kept, ["smooth_stone_slab", "stone_brick_stairs"]);
+}
+
+// ---- farm-relevant warnings ----
+
+fn warnings_for(source: BlockState, target: &str) -> Vec<Warning> {
+    let short = source.name.trim_start_matches("minecraft:").to_string();
+    let lit = farm(V1_21, &[("main", vec![st("air", &[]), source], vec![1])]);
+    let p = plan(&lit, &scheme(vec![line(&short, target, None)]), &[]).unwrap();
+    p.changes[0].warnings.clone()
+}
+
+#[test]
+fn smooth_stone_to_concrete_warns_blast() {
+    assert_eq!(
+        warnings_for(st("smooth_stone", &[]), "gray_concrete"),
+        vec![Warning::Changes { what: Trait::BlastResistance, from: "6".into(), to: "1.8".into() }]
+    );
+}
+
+#[test]
+fn glass_to_stained_glass_no_warning() {
+    assert!(warnings_for(st("glass", &[]), "gray_stained_glass").is_empty());
+    let pane = st("glass_pane", &[("east", "true"), ("north", "false"), ("south", "false"), ("waterlogged", "false"), ("west", "true")]);
+    assert!(warnings_for(pane, "gray_stained_glass_pane").is_empty());
+    let wall = st("stone_brick_wall", &[("east", "low"), ("north", "none"), ("south", "none"), ("up", "true"), ("waterlogged", "false"), ("west", "low")]);
+    assert!(warnings_for(wall, "deepslate_brick_wall").is_empty());
+}
+
+#[test]
+fn bottom_slab_to_top_slab_spawning() {
+    let bottom = traits::of(&st("smooth_stone_slab", &[("type", "bottom"), ("waterlogged", "false")])).unwrap();
+    let top = traits::of(&st("smooth_stone_slab", &[("type", "top"), ("waterlogged", "false")])).unwrap();
+    assert!(!bottom.spawnable && top.spawnable);
+    assert!(bottom.transparent && top.transparent);
+    let upside_down = traits::of(&st("stone_brick_stairs", &[("facing", "east"), ("half", "top"), ("shape", "straight"), ("waterlogged", "false")])).unwrap();
+    assert!(upside_down.spawnable);
+    // A bottom slab turned into a full block becomes spawnable and stops letting light through.
+    let w = warnings_for(st("smooth_stone_slab", &[("type", "bottom"), ("waterlogged", "false")]), "stone");
+    assert_eq!(
+        w,
+        vec![
+            Warning::Changes { what: Trait::Spawning, from: "no".into(), to: "yes".into() },
+            Warning::Changes { what: Trait::Transparency, from: "yes".into(), to: "no".into() },
+        ]
+    );
+}
+
+#[test]
+fn unknown_target_not_checked() {
+    assert_eq!(warnings_for(st("smooth_stone", &[]), "dirt"), vec![Warning::NotChecked { block: "dirt".into() }]);
+}
+
+#[test]
+fn light_and_slipperiness_changes() {
+    let w = warnings_for(st("smooth_stone", &[]), "sea_lantern");
+    assert!(w.contains(&Warning::Changes { what: Trait::Light, from: "0".into(), to: "15".into() }));
+    let w = warnings_for(st("smooth_stone", &[]), "packed_ice");
+    assert!(w.contains(&Warning::Changes { what: Trait::Slipperiness, from: "no".into(), to: "yes".into() }));
+}
+
+#[test]
+fn gray_plan_warnings() {
+    let blast_sources = |dv: i32| {
+        let (_, lit) = test_farm(dv);
+        let p = plan(&lit, &builtin("builtin:gray").unwrap(), &[]).unwrap();
+        for c in &p.changes {
+            assert!(c.warnings.iter().all(|w| matches!(w, Warning::Changes { what: Trait::BlastResistance, .. })), "{c:?}");
+        }
+        p.changes.iter().filter(|c| !c.warnings.is_empty()).map(|c| c.source.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(blast_sources(V1_21), ["smooth_stone"]);
+    assert_eq!(blast_sources(5023), ["smooth_stone", "smooth_stone_slab", "stone_brick_stairs"]);
 }
