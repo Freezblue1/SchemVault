@@ -7,6 +7,7 @@ pub mod library;
 pub mod litematic;
 pub mod mcversion;
 pub mod protocols;
+pub mod recolor;
 
 use std::sync::Arc;
 

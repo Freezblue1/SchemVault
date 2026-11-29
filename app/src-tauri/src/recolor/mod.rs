@@ -1,0 +1,216 @@
+//! Recoloring: swaps the blocks a scheme names for other blocks, keeping their properties where
+//! the new block has them. Only palette entries change; block positions stay as they are, and
+//! entries that end up identical are merged.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::blocks::{table_for, BlockTable, TableNote};
+use crate::litematic::model::palette_counts;
+use crate::litematic::{codec, material_list, BlockState, Litematic, LitematicError, Region};
+
+/// One "this block → that block" rule. Ids have no namespace (`smooth_stone`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SchemeLine {
+    pub source: String,
+    pub target: String,
+    /// Used when `target` doesn't exist in the schematic's version.
+    pub fallback: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scheme {
+    /// `builtin:<color>` or a user scheme's id.
+    pub key: String,
+    pub name: String,
+    pub builtin: bool,
+    pub lines: Vec<SchemeLine>,
+}
+
+/// What happened to one source block.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum LineOutcome {
+    Replaced { target: String },
+    /// The target doesn't exist in this version; the fallback was used.
+    Fallback { target: String },
+    /// Neither the target nor a fallback exists in this version; blocks kept as they are.
+    KeptMissing { target: String },
+    /// Marked "keep for this farm".
+    Protected,
+    /// The farm has none of this block.
+    NotPresent,
+}
+
+/// A farm-relevant property of a block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Trait {
+    Spawning,
+    Transparency,
+    Light,
+    Slipperiness,
+    BlastResistance,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Warning {
+    /// The swap changes `what` from `from` to `to` (values in words, e.g. "6" → "1.8").
+    Changes { what: Trait, from: String, to: String },
+    /// The trait table doesn't know this block, so the swap wasn't checked.
+    NotChecked { block: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceChange {
+    pub source: String,
+    pub count: u64,
+    pub outcome: LineOutcome,
+    pub warnings: Vec<Warning>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecolorPlan {
+    /// The block table used, e.g. "1.21".
+    pub table_version: String,
+    pub table_note: Option<TableNote>,
+    /// One per scheme line, in scheme order.
+    pub changes: Vec<SourceChange>,
+    /// Material lists (item id → count) before and after.
+    pub before: BTreeMap<String, u64>,
+    pub after: BTreeMap<String, u64>,
+}
+
+/// `minecraft:stone` / `stone` → `stone`; other namespaces → `None`.
+pub(crate) fn short_id(id: &str) -> Option<&str> {
+    match id.split_once(':') {
+        Some(("minecraft", rest)) => Some(rest),
+        Some(_) => None,
+        None => Some(id),
+    }
+}
+
+/// `src` turned into `target`: properties the target also has are copied when the value is
+/// allowed there; the rest of the target's properties get their defaults.
+pub fn map_state(src: &BlockState, target: &str, table: &BlockTable) -> BlockState {
+    let short = short_id(target).unwrap_or(target);
+    let mut properties = BTreeMap::new();
+    if let Some(info) = table.get(short) {
+        for (key, allowed) in &info.properties {
+            let value = src
+                .properties
+                .get(key)
+                .filter(|v| allowed.contains(v))
+                .or_else(|| info.defaults.get(key));
+            if let Some(v) = value {
+                properties.insert(key.clone(), v.clone());
+            }
+        }
+    }
+    BlockState { name: format!("minecraft:{short}"), properties }
+}
+
+/// The plan only; the file isn't changed.
+pub fn plan(lit: &Litematic, scheme: &Scheme, protected: &[String]) -> Result<RecolorPlan, LitematicError> {
+    run(lit, scheme, protected).map(|(_, p)| p)
+}
+
+/// The recolored file and its plan.
+pub fn apply(lit: &Litematic, scheme: &Scheme, protected: &[String]) -> Result<(Litematic, RecolorPlan), LitematicError> {
+    run(lit, scheme, protected)
+}
+
+fn resolve(line: &SchemeLine, table: &BlockTable) -> LineOutcome {
+    if table.contains(&line.target) {
+        LineOutcome::Replaced { target: line.target.clone() }
+    } else if let Some(fb) = line.fallback.as_ref().filter(|f| table.contains(f)) {
+        LineOutcome::Fallback { target: fb.clone() }
+    } else {
+        LineOutcome::KeptMissing { target: line.target.clone() }
+    }
+}
+
+fn run(lit: &Litematic, scheme: &Scheme, protected: &[String]) -> Result<(Litematic, RecolorPlan), LitematicError> {
+    let (table, table_note) = table_for(lit.header()?.data_version);
+    let regions = lit.regions()?;
+    let protected: HashSet<&str> = protected.iter().filter_map(|p| short_id(p)).collect();
+
+    // Source id → (line index, the block to turn it into, if any).
+    let mut targets: HashMap<&str, (usize, Option<String>)> = HashMap::new();
+    let mut outcomes = Vec::with_capacity(scheme.lines.len());
+    for (i, line) in scheme.lines.iter().enumerate() {
+        let source = short_id(&line.source).unwrap_or(&line.source);
+        let outcome = if protected.contains(source) { LineOutcome::Protected } else { resolve(line, table) };
+        let to = match &outcome {
+            LineOutcome::Replaced { target } | LineOutcome::Fallback { target } => Some(target.clone()),
+            _ => None,
+        };
+        targets.entry(source).or_insert((i, to));
+        outcomes.push(outcome);
+    }
+
+    let mut counts = vec![0u64; scheme.lines.len()];
+    let mut out = lit.clone();
+    let mut after_regions = Vec::with_capacity(regions.len());
+    for region in &regions {
+        let region_counts = palette_counts(region);
+        let mut new_palette: Vec<BlockState> = Vec::with_capacity(region.palette.len());
+        let mut seen: HashMap<BlockState, u32> = HashMap::new();
+        let mut remap = Vec::with_capacity(region.palette.len());
+        let mut changed = false;
+        for (state, count) in region.palette.iter().zip(&region_counts) {
+            let mapped = match short_id(&state.name).and_then(|s| targets.get(s)) {
+                Some((line, to)) => {
+                    counts[*line] += count;
+                    match to {
+                        Some(t) => map_state(state, t, table),
+                        None => state.clone(),
+                    }
+                }
+                None => state.clone(),
+            };
+            changed |= &mapped != state;
+            let next = new_palette.len() as u32;
+            let index = *seen.entry(mapped.clone()).or_insert_with(|| {
+                new_palette.push(mapped);
+                next
+            });
+            remap.push(index);
+        }
+        if !changed {
+            after_regions.push(region.clone());
+            continue;
+        }
+        let indices: Vec<u32> = region.indices().iter().map(|&i| remap.get(i as usize).copied().unwrap_or(0)).collect();
+        let block_states = codec::encode(&indices, codec::bits_for(new_palette.len()));
+        out.set_region_blocks(&region.name, &new_palette, block_states.clone())?;
+        after_regions.push(Region { palette: new_palette, block_states, ..region.clone() });
+    }
+
+    let changes = scheme
+        .lines
+        .iter()
+        .zip(outcomes)
+        .zip(counts)
+        .map(|((line, outcome), count)| SourceChange {
+            source: short_id(&line.source).unwrap_or(&line.source).to_string(),
+            count,
+            outcome: if count == 0 { LineOutcome::NotPresent } else { outcome },
+            warnings: Vec::new(),
+        })
+        .collect();
+    let plan = RecolorPlan {
+        table_version: table.version.clone(),
+        table_note,
+        changes,
+        before: material_list(&regions),
+        after: material_list(&after_regions),
+    };
+    Ok((out, plan))
+}

@@ -154,6 +154,29 @@ impl Litematic {
             .collect()
     }
 
+    /// Replaces one region's palette and packed block data. Every other tag (entities, tile
+    /// entities, ticks, metadata) is left as it was. `block_states` must be packed for
+    /// `codec::bits_for(palette.len())`.
+    pub fn set_region_blocks(&mut self, region: &str, palette: &[BlockState], block_states: Vec<i64>) -> Result<()> {
+        let Value::Compound(root) = &mut self.root else { return Err(LitematicError::Missing("root compound")) };
+        let Some(Value::Compound(regions)) = root.get_mut("Regions") else { return Err(LitematicError::Missing("Regions")) };
+        let Some(Value::Compound(r)) = regions.get_mut(region) else { return Err(LitematicError::Missing("Regions")) };
+        let entries = palette
+            .iter()
+            .map(|s| {
+                let mut c: Compound = HashMap::from([("Name".to_string(), Value::String(s.name.clone()))]);
+                if !s.properties.is_empty() {
+                    let props = s.properties.iter().map(|(k, v)| (k.clone(), Value::String(v.clone()))).collect();
+                    c.insert("Properties".into(), Value::Compound(props));
+                }
+                Value::Compound(c)
+            })
+            .collect();
+        r.insert("BlockStatePalette".into(), Value::List(entries));
+        r.insert("BlockStates".into(), Value::LongArray(fastnbt::LongArray::new(block_states)));
+        Ok(())
+    }
+
     fn compound(&self) -> Result<&Compound> {
         match &self.root {
             Value::Compound(c) => Ok(c),
