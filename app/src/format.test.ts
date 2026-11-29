@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Field, FieldKind } from "./api/vault";
-import { compareVersions, formatFieldValue, formatSize, itemLabel } from "./format";
+import { compareVersions, defaultRecolorName, formatFieldValue, formatSize, itemLabel } from "./format";
 
 const f = (kind: FieldKind, extra: Partial<Field> = {}): Field => ({
   id: "f", categoryId: null, name: "F", kind, sortOrder: 1, config: {}, options: [], ...extra,
@@ -38,6 +38,13 @@ describe("format", () => {
     ).toBe(`Iron ingot — ${n(12000)}/h, Poppy`);
     expect(formatFieldValue(f("version_range"), { kind: "version_range", value: { from: "1.20", to: null } })).toBe("1.20 and newer");
     expect(formatFieldValue(f("version_range"), { kind: "version_range", value: { from: "1.20", to: "1.21.x" } })).toBe("1.20 – 1.21.x");
+  });
+
+  it("defaultRecolorName sanitizes", () => {
+    expect(defaultRecolorName("Iron Farm", "Gray")).toBe("Iron Farm (Gray).litematic");
+    expect(defaultRecolorName('a<b>c:d"e/f\\g|h?i*j', "Red")).toBe("a_b_c_d_e_f_g_h_i_j (Red).litematic");
+    expect(defaultRecolorName("72k岩浆机v2", "Light blue")).toBe("72k岩浆机v2 (Light blue).litematic");
+    expect(defaultRecolorName("Farm.  ", "My/scheme")).toBe("Farm (My_scheme).litematic");
   });
 
   it("formats sizes", () => {

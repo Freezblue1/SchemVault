@@ -473,3 +473,34 @@ button.danger { background: var(--redstone); border-color: var(--redstone); colo
 /* Review after import */
 .library-notice .link-button { margin: 0 0 0 auto; }
 .report-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
+
+/* Recolor dialog */
+.recolor-dialog {
+  width: min(40rem, 92vw); max-height: 88vh; overflow: auto;
+  padding: 1.5rem; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel); color: var(--ink);
+}
+.recolor-dialog::backdrop { background: rgb(20 24 28 / 0.45); }
+.recolor-dialog h2 { font-size: var(--step-2); margin-bottom: 0.9rem; overflow-wrap: anywhere; }
+.recolor-schemes { display: grid; grid-template-columns: repeat(8, 2.25rem); gap: 0.4rem; margin-bottom: 0.6rem; }
+.swatch-button {
+  width: 2.25rem; height: 2.25rem; border-radius: 6px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
+}
+.swatch-button[aria-pressed="true"] { outline: 3px solid var(--copper); outline-offset: 2px; }
+.recolor-own { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.6rem; }
+.recolor-own button, .recolor-dialog .report-actions button {
+  padding: 0.35rem 0.8rem; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--panel); color: var(--ink); font: inherit; cursor: pointer;
+}
+.recolor-own button[aria-pressed="true"] { border-color: var(--copper); background: var(--copper-soft); }
+.recolor-dialog .report-actions { margin-top: 1rem; }
+.recolor-dialog .report-actions .primary { background: var(--copper); border-color: var(--copper); color: var(--copper-ink); font-weight: 700; }
+.recolor-dialog .report-actions button:disabled { opacity: 0.5; cursor: default; }
+.recolor-blocks, .recolor-materials { width: 100%; border-collapse: collapse; margin: 0.6rem 0; font-variant-numeric: tabular-nums; }
+.recolor-blocks td, .recolor-materials td, .recolor-materials th { padding: 0.3rem 0.4rem; border-bottom: 1px solid var(--line); text-align: left; }
+.recolor-materials th { font-size: var(--step--1); color: var(--muted); font-weight: 700; }
+.recolor-blocks .num, .recolor-materials .num { text-align: right; }
+.recolor-materials tr.changed td { background: color-mix(in srgb, var(--copper-soft) 60%, transparent); }
+.recolor-warnings { margin: 0.4rem 0; padding: 0.5rem 0.6rem 0.5rem 1.6rem; border-radius: 6px; background: color-mix(in srgb, var(--redstone) 12%, transparent); }
+.recolor-warnings li + li { margin-top: 0.2rem; }

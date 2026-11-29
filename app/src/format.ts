@@ -40,6 +40,16 @@ export function formatFieldValue(field: Field, value: FieldValue): string {
   }
 }
 
+/** Characters Windows doesn't allow in file names, plus control characters. */
+const BAD_FILE_CHARS = /[<>:"/\\|?*\u0000-\u001f]/g;
+
+const fileSafe = (s: string) => s.replace(BAD_FILE_CHARS, "_").replace(/[. ]+$/, "").trim();
+
+/** "Iron Farm (Gray).litematic", valid as a Windows file name. */
+export function defaultRecolorName(schematicName: string, schemeName: string): string {
+  return `${fileSafe(schematicName) || "Schematic"} (${fileSafe(schemeName)}).litematic`;
+}
+
 /** Compare labels like "1.20.4", "~1.21.10", "26.1.x", "unknown" by their numbers. */
 export function compareVersions(a: string, b: string): number {
   const parts = (v: string) => v.replace(/^~/, "").split(".").map((p) => (/^\d+$/.test(p) ? Number(p) : -1));

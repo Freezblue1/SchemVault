@@ -20,6 +20,7 @@ import { formatFieldValue, formatItemRate, formatSize, itemLabel } from "../form
 import { DimensionBox } from "./DimensionBox";
 import { ItemIcon } from "./ItemIcon";
 import { EditForm, type ValueChange } from "./EditForm";
+import { RecolorDialog } from "./RecolorDialog";
 
 const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "Not recorded");
 
@@ -87,6 +88,7 @@ export function DetailPanel({ id, onClose, startEditing = false }: Props) {
   });
   const [editing, setEditing] = useState(startEditing);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [recoloring, setRecoloring] = useState(false);
   const editData = useQuery({
     queryKey: ["edit-data"],
     queryFn: async () => ({
@@ -175,10 +177,14 @@ export function DetailPanel({ id, onClose, startEditing = false }: Props) {
         <button type="button" onClick={() => setEditing(true)}>
           Edit
         </button>
+        <button type="button" onClick={() => setRecoloring(true)}>
+          Recolor…
+        </button>
         <button type="button" onClick={() => setConfirmDelete(true)}>
           Delete
         </button>
       </div>
+      {recoloring && <RecolorDialog schematicId={id} schematicName={s.name} onClose={() => setRecoloring(false)} />}
       {confirmDelete && (
         <div className="confirm-box" role="alertdialog" aria-labelledby="confirm-delete-text">
           <p id="confirm-delete-text">Delete “{s.name}” from your library?</p>

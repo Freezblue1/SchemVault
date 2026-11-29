@@ -54,7 +54,13 @@ vi.mock("../api/vault", () => ({
   updateSchematic: vi.fn(async () => {}),
   setFieldValue: vi.fn(async () => {}),
   addOption: vi.fn(),
+  listColorSchemes: vi.fn(async () => [{ key: "builtin:gray", name: "Gray", builtin: true, lines: [] }]),
+  getProtectedBlocks: vi.fn(async () => []),
+  setProtectedBlocks: vi.fn(async () => {}),
+  planRecolor: vi.fn(),
+  saveRecolor: vi.fn(),
 }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn() }));
 
 import * as api from "../api/vault";
 import { DetailPanel } from "./DetailPanel";
@@ -107,6 +113,14 @@ describe("DetailPanel", () => {
     renderIt(vi.fn(), true);
     expect(await screen.findByRole("heading", { name: "Edit details" })).toBeInTheDocument();
     expect(await screen.findByLabelText("Name")).toHaveValue("Iron farm");
+  });
+
+  it("Recolor opens the dialog", async () => {
+    const user = userEvent.setup();
+    renderIt();
+    await user.click(await screen.findByRole("button", { name: "Recolor…" }));
+    expect(await screen.findByRole("heading", { name: "Recolor “Iron farm”" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Gray" })).toBeInTheDocument();
   });
 
   it("Edit opens the form", async () => {
