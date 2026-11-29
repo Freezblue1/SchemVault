@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import type { ItemInfo } from "../../api/vault";
+import { ItemIcon } from "../ItemIcon";
 
 interface Props {
   /** Accessible name of the search box, e.g. "Search Output items". */
@@ -8,13 +9,15 @@ interface Props {
   onPick: (item: ItemInfo) => void;
   /** Item ids already picked; hidden from the results. */
   exclude?: string[];
+  /** Text shown in the empty box. */
+  placeholder?: string;
 }
 
 /**
  * Search box with a short result list. Typing an exact id ("minecraft:foo") offers it even when
  * the game's item list isn't available.
  */
-export function ItemSearch({ label, findItems, onPick, exclude = [] }: Props) {
+export function ItemSearch({ label, findItems, onPick, exclude = [], placeholder = "Find an item…" }: Props) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<ItemInfo[]>([]);
   const listId = useId();
@@ -47,7 +50,7 @@ export function ItemSearch({ label, findItems, onPick, exclude = [] }: Props) {
         type="search"
         aria-label={label}
         aria-controls={listId}
-        placeholder="Find an item…"
+        placeholder={placeholder}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
@@ -62,7 +65,7 @@ export function ItemSearch({ label, findItems, onPick, exclude = [] }: Props) {
                   setQuery("");
                 }}
               >
-                {it.name} <span className="muted">{it.id.replace(/^minecraft:/, "")}</span>
+                <ItemIcon itemId={it.id} /> {it.name} <span className="muted">{it.id.replace(/^minecraft:/, "")}</span>
               </button>
             </li>
           ))}

@@ -10,6 +10,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use uuid::Uuid;
 
 use super::fields::{load_fields, Field, FieldKind};
+use super::values;
 use super::schematics::SchematicSummary;
 use super::{parse_id, search, Result};
 use crate::mcversion::{data_version_of, range_bounds};
@@ -296,7 +297,9 @@ fn field_sort_expr(kind: FieldKind) -> &'static str {
     }
 }
 
-pub(crate) fn run(conn: &Connection, f: &FilterDefinition, sort: &Sort) -> Result<QueryResult> {
+/// Runs a definition. `include_fields` names fields whose values each summary should carry
+/// (deleted or unknown ids are skipped).
+pub(crate) fn run(conn: &Connection, f: &FilterDefinition, sort: &Sort, include_fields: &[Uuid]) -> Result<QueryResult> {
     // Look up every field the definition or the sort refers to.
     let mut ids: Vec<String> = f.conditions.iter().map(|c| c.field_id.to_string()).collect();
     if let SortKey::Field(id) = sort.key {
@@ -423,6 +426,7 @@ pub(crate) fn run(conn: &Connection, f: &FilterDefinition, sort: &Sort) -> Resul
                     category_id: None,
                     category_name: r.get(11)?,
                     favorite: r.get(12)?,
+                    field_values: Vec::new(),
                 },
             ))
         })?
@@ -436,6 +440,24 @@ pub(crate) fn run(conn: &Connection, f: &FilterDefinition, sort: &Sort) -> Resul
             _ => None,
         };
         items.push(s);
+    }
+
+    if !include_fields.is_empty() && !items.is_empty() {
+        let ids: Vec<String> = include_fields.iter().map(Uuid::to_string).collect();
+        let refs: Vec<&dyn rusqlite::ToSql> = ids.iter().map(|s| s as &dyn rusqlite::ToSql).collect();
+        let included = load_fields(
+            conn,
+            &format!(
+                "WHERE f.deleted_at IS NULL AND f.id IN ({}) ORDER BY f.category_id IS NULL, f.sort_order",
+                placeholders(ids.len())
+            ),
+            &refs,
+        )?;
+        let keys: Vec<String> = items.iter().map(|s| s.id.to_string()).collect();
+        let mut values = values::read_many(conn, &keys, &included)?;
+        for (s, key) in items.iter_mut().zip(&keys) {
+            s.field_values = values.remove(key).unwrap_or_default();
+        }
     }
     Ok(QueryResult { items, dropped_conditions: dropped })
 }

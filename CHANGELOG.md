@@ -4,7 +4,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
-### Added — Phase 2 Part A: Library & filters
+## [0.2.0] - 2026-11-28 — Phase 2: Library & filters
+
+### Added
 - One field system for everything category-specific, with eight field types: text, number, number range, yes/no, single choice, tags (multiple choice), items with rates, and version range. Each option of a choice or tags field can have a color.
 - Pre-made fields for Farm (output items, supported versions, difficulty, Carpet required, Carpet rules, other required mods, AFK requirements, how it works), Building (style, size, type) and Tree (species, size, origin). They are ordinary fields you can rename, reorder or delete.
 - A manage screen for categories and fields: add, rename, reorder and delete categories, fields and options; set number limits and units; choose short or long text. Deleting a category moves its schematics to "No category". Nothing is ever hard-deleted.
@@ -15,6 +17,19 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Saved filters you can name, apply, rename and delete. A filter that refers to a removed field or category still works and says what was ignored.
 - Sorting by any column, done in the database. Favorites can be starred from the table. Schematics can be deleted from the detail panel, with a confirm.
 - The Minecraft item list and English names are read from your installed game (CurseForge or the official launcher) while the app runs. Nothing from the game is shipped with the app.
+
+- Minecraft item icons wherever items appear: the item picker, output items, filter chips, materials, and tags or options that have an icon. Icons are read from your installed game the first time they're shown. Items the game draws with special code (chests, banners, heads, the shield) show their first letter instead.
+- An icon can be set for any tag or choice option on the manage screen.
+- Grid view: cards with the preview (or the size box), name, category, version and up to three tags, with a sort menu. The list/grid choice is remembered.
+- Extra table columns: with a category selected, "Columns" adds any of its fields to the table. The choice is remembered per category, and columns of deleted fields disappear.
+- Editing right after import: one imported file opens straight into its edit form; several show "Review the N new schematics", which narrows the library to just those until you change the filter or choose "Show all".
+
+### Changed
+- Filtering and sorting on field values is much faster on large libraries (a 5,000-schematic filter went from about 1 s to 11 ms) thanks to a new database index.
+- Switching to another schematic now closes an open edit form instead of carrying it over.
+
+### Developer
+- `SCHEMATIC_VAULT_DATA_DIR` points the app at another data folder, for trying changes without touching your real library.
 
 ## [0.1.0] - 2026-11-27 — Phase 1: Foundations
 

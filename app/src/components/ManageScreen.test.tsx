@@ -33,6 +33,7 @@ vi.mock("../api/vault", () => ({
   updateOption: vi.fn(async () => {}),
   reorderOptions: vi.fn(async () => {}),
   deleteOption: vi.fn(async () => {}),
+  searchItems: vi.fn(async () => [{ id: "minecraft:sand", name: "Sand" }]),
 }));
 
 import * as api from "../api/vault";
@@ -85,6 +86,24 @@ describe("ManageScreen", () => {
     await user.clear(input);
     await user.type(input, "Plains{Enter}");
     expect(api.updateOption).toHaveBeenCalledWith("p", "Plains", null, null);
+  });
+
+  it("sets an option icon", async () => {
+    const user = userEvent.setup();
+    renderIt();
+    await user.click(await screen.findByRole("button", { name: "Set icon for plains" }));
+    await user.type(screen.getByLabelText("Icon for plains"), "sand");
+    await user.click(await screen.findByRole("button", { name: /^Sand/ }));
+    expect(api.updateOption).toHaveBeenCalledWith("p", "plains", null, "minecraft:sand");
+  });
+
+  it("clears an option icon", async () => {
+    farmFields[2].options[1] = { ...opt("d", "desert"), iconItem: "minecraft:sand" };
+    const user = userEvent.setup();
+    renderIt();
+    await user.click(await screen.findByRole("button", { name: "Clear icon of desert" }));
+    expect(api.updateOption).toHaveBeenCalledWith("d", "desert", null, null);
+    farmFields[2].options[1] = opt("d", "desert");
   });
 
   it("adds an option to a tags field", async () => {

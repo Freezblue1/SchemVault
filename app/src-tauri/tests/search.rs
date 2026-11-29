@@ -15,7 +15,7 @@ use uuid::Uuid;
 fn search(r: &Repos, q: &str) -> Vec<String> {
     let filter = FilterDefinition { search: q.into(), ..FilterDefinition::default() };
     let mut names: Vec<String> =
-        r.schematics.query(&filter, &Sort::default()).unwrap().items.into_iter().map(|s| s.name).collect();
+        r.schematics.query(&filter, &Sort::default(), &[]).unwrap().items.into_iter().map(|s| s.name).collect();
     names.sort();
     names
 }

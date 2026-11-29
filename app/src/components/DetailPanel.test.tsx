@@ -27,7 +27,7 @@ const detail: SchematicDetail = {
   fileCreatedAt: null,
   fileModifiedAt: null,
   sha256: "x",
-  materials: [],
+  materials: [{ itemId: "minecraft:hopper", count: 4 }],
   previewPngBase64: null,
   fieldValues: [
     { fieldId: "biome", value: { kind: "tags", value: ["p"] } },
@@ -59,11 +59,11 @@ vi.mock("../api/vault", () => ({
 import * as api from "../api/vault";
 import { DetailPanel } from "./DetailPanel";
 
-function renderIt(onClose = vi.fn()) {
+function renderIt(onClose = vi.fn(), startEditing = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <DetailPanel id="s1" onClose={onClose} />
+      <DetailPanel id="s1" onClose={onClose} startEditing={startEditing} />
     </QueryClientProvider>,
   );
   return onClose;
@@ -80,6 +80,18 @@ describe("DetailPanel", () => {
     expect(screen.getByText("1.20 and newer")).toBeInTheDocument();
   });
 
+  it("materials show icons", async () => {
+    renderIt();
+    const row = (await screen.findByText("Hopper")).closest("tr")!;
+    expect(row.querySelector("img")).toHaveAttribute("src", "icon://localhost/minecraft%3Ahopper");
+  });
+
+  it("item values and tag chips show icons", async () => {
+    renderIt();
+    const item = (await screen.findByText(`Iron ingot — ${(12000).toLocaleString()}/h`)).closest("li")!;
+    expect(item.querySelector("img")).toHaveAttribute("src", "icon://localhost/minecraft%3Airon_ingot");
+  });
+
   it("asks before deleting, then deletes and closes", async () => {
     const user = userEvent.setup();
     const onClose = renderIt();
@@ -89,6 +101,12 @@ describe("DetailPanel", () => {
     await user.click(screen.getByRole("button", { name: "Delete schematic" }));
     expect(api.deleteSchematic).toHaveBeenCalledWith("s1");
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("startEditing opens the form", async () => {
+    renderIt(vi.fn(), true);
+    expect(await screen.findByRole("heading", { name: "Edit details" })).toBeInTheDocument();
+    expect(await screen.findByLabelText("Name")).toHaveValue("Iron farm");
   });
 
   it("Edit opens the form", async () => {

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { compareVersions, formatSize, itemLabel } from "./format";
+import type { Field, FieldKind } from "./api/vault";
+import { compareVersions, formatFieldValue, formatSize, itemLabel } from "./format";
+
+const f = (kind: FieldKind, extra: Partial<Field> = {}): Field => ({
+  id: "f", categoryId: null, name: "F", kind, sortOrder: 1, config: {}, options: [], ...extra,
+});
+const opt = (id: string, label: string) => ({ id, label, color: null, iconItem: null, sortOrder: 0 });
 
 describe("format", () => {
   it("orders version labels numerically", () => {
@@ -10,6 +16,28 @@ describe("format", () => {
   it("labels items readably", () => {
     expect(itemLabel("minecraft:smooth_stone_slab")).toBe("Smooth stone slab");
     expect(itemLabel("create:cogwheel")).toBe("Cogwheel (create)");
+  });
+
+  it("formatFieldValue per kind", () => {
+    const n = (x: number) => x.toLocaleString();
+    expect(formatFieldValue(f("text"), { kind: "text", value: "hello" })).toBe("hello");
+    expect(formatFieldValue(f("number", { config: { unit: "items/h" } }), { kind: "number", value: 12000 })).toBe(`${n(12000)} items/h`);
+    expect(formatFieldValue(f("number"), { kind: "number", value: 3 })).toBe("3");
+    expect(formatFieldValue(f("number_range"), { kind: "number_range", value: { min: 1, max: 5000 } })).toBe(`1 – ${n(5000)}`);
+    expect(formatFieldValue(f("boolean"), { kind: "boolean", value: true })).toBe("Yes");
+    expect(formatFieldValue(f("boolean"), { kind: "boolean", value: false })).toBe("No");
+    const choices = f("tags", { options: [opt("p", "plains"), opt("d", "desert")] });
+    expect(formatFieldValue(choices, { kind: "tags", value: ["d", "p", "gone"] })).toBe("desert, plains");
+    expect(formatFieldValue(choices, { kind: "single_choice", value: "p" })).toBe("plains");
+    expect(formatFieldValue(choices, { kind: "single_choice", value: "gone" })).toBe("");
+    expect(
+      formatFieldValue(f("items_with_rates"), {
+        kind: "items_with_rates",
+        value: [{ itemId: "minecraft:iron_ingot", rate: 12000 }, { itemId: "minecraft:poppy", rate: null }],
+      }),
+    ).toBe(`Iron ingot — ${n(12000)}/h, Poppy`);
+    expect(formatFieldValue(f("version_range"), { kind: "version_range", value: { from: "1.20", to: null } })).toBe("1.20 and newer");
+    expect(formatFieldValue(f("version_range"), { kind: "version_range", value: { from: "1.20", to: "1.21.x" } })).toBe("1.20 – 1.21.x");
   });
 
   it("formats sizes", () => {

@@ -45,6 +45,8 @@ pub struct SchematicSummary {
     pub category_id: Option<Uuid>,
     pub category_name: Option<String>,
     pub favorite: bool,
+    /// Values of the fields the query asked for; empty otherwise.
+    pub field_values: Vec<FieldValueEntry>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -106,8 +108,10 @@ pub struct HashMatch {
 
 pub trait SchematicRepository: Send + Sync {
     fn insert_imported(&self, s: &NewSchematic) -> Result<Uuid>;
-    /// Schematics matching a filter, sorted.
-    fn query(&self, filter: &FilterDefinition, sort: &Sort) -> Result<QueryResult>;
+    /// Schematics matching a filter, sorted, each carrying the values of `include_fields`.
+    fn query(&self, filter: &FilterDefinition, sort: &Sort, include_fields: &[Uuid]) -> Result<QueryResult>;
+    /// The stored preview image, if the schematic has one and isn't deleted.
+    fn preview_png(&self, id: Uuid) -> Result<Option<Vec<u8>>>;
     fn get(&self, id: Uuid) -> Result<Option<SchematicDetail>>;
     fn find_by_hash(&self, sha256: &str) -> Result<Option<HashMatch>>;
     fn soft_delete(&self, id: Uuid) -> Result<()>;
@@ -147,6 +151,7 @@ fn summary_from_row(r: &Row) -> rusqlite::Result<(String, SchematicSummary)> {
             category_id: None,
             category_name: None,
             favorite: false,
+            field_values: Vec::new(),
         },
     ))
 }
@@ -194,8 +199,21 @@ impl SchematicRepository for SqliteSchematicRepository {
         Ok(id)
     }
 
-    fn query(&self, filter: &FilterDefinition, sort: &Sort) -> Result<QueryResult> {
-        filter::run(&self.db.conn(), filter, sort)
+    fn query(&self, filter: &FilterDefinition, sort: &Sort, include_fields: &[Uuid]) -> Result<QueryResult> {
+        filter::run(&self.db.conn(), filter, sort, include_fields)
+    }
+
+    fn preview_png(&self, id: Uuid) -> Result<Option<Vec<u8>>> {
+        Ok(self
+            .db
+            .conn()
+            .query_row(
+                "SELECT p.png FROM previews p JOIN schematics s ON s.id = p.schematic_id
+                 WHERE p.schematic_id = ?1 AND p.deleted_at IS NULL AND s.deleted_at IS NULL LIMIT 1",
+                [id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()?)
     }
 
     fn get(&self, id: Uuid) -> Result<Option<SchematicDetail>> {

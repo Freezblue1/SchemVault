@@ -5,23 +5,31 @@ pub mod import;
 pub mod library;
 pub mod litematic;
 pub mod mcversion;
+pub mod protocols;
 
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 use tauri::Manager;
 
 use commands::AppState;
-use gamedata::ItemCatalog;
+use gamedata::{ItemCatalog, SharedCatalog};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol("icon", protocols::icon)
+        .register_asynchronous_uri_scheme_protocol("preview", protocols::preview)
         .setup(|app| {
-            let data_dir = app.path().app_data_dir()?;
+            // SCHEMATIC_VAULT_DATA_DIR points the app at another library (for trying changes
+            // without touching the real one).
+            let data_dir = match std::env::var_os("SCHEMATIC_VAULT_DATA_DIR") {
+                Some(dir) if !dir.is_empty() => std::path::PathBuf::from(dir),
+                _ => app.path().app_data_dir()?,
+            };
             std::fs::create_dir_all(&data_dir)?;
             let db = db::Db::open(&data_dir.join("vault.db"))?;
-            let items = Arc::new(RwLock::new(ItemCatalog::empty()));
+            let items = Arc::new(SharedCatalog::new());
             app.manage(AppState {
                 repo: db::SqliteSchematicRepository::new(db.clone()),
                 categories: db::SqliteCategoryRepository::new(db.clone()),
@@ -32,11 +40,9 @@ pub fn run() {
             });
             // Reading the game jar takes a moment; the item picker works by id until it's done.
             std::thread::spawn(move || {
-                if let Some(jar) = gamedata::find_client_jar(&gamedata::default_roots())
-                    && let Ok(catalog) = ItemCatalog::from_jar(&jar)
-                {
-                    *items.write().unwrap_or_else(|e| e.into_inner()) = catalog;
-                }
+                let catalog = gamedata::find_client_jar(&gamedata::default_roots())
+                    .and_then(|jar| ItemCatalog::from_jar(&jar).ok());
+                items.finish(catalog);
             });
             Ok(())
         })

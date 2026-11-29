@@ -6,6 +6,7 @@ use std::time::Instant;
 use common::{repos, sample, Repos};
 use schematic_vault_lib::db::{
     Builtins, CategoryFilter, CategoryRepository, Condition, Field, FieldKind, FieldRepository, FieldValue,
+    FieldValueEntry,
     FilterDefinition, ItemRate, NewField, Range, SchematicEdit, SchematicRepository, Sort, SortKey,
 };
 use schematic_vault_lib::import::import_paths;
@@ -54,13 +55,13 @@ fn set(r: &Repos, id: Uuid, field: Uuid, v: FieldValue) {
 }
 
 fn names(r: &Repos, f: &FilterDefinition) -> Vec<String> {
-    let mut n: Vec<String> = r.schematics.query(f, &Sort::default()).unwrap().items.into_iter().map(|s| s.name).collect();
+    let mut n: Vec<String> = r.schematics.query(f, &Sort::default(), &[]).unwrap().items.into_iter().map(|s| s.name).collect();
     n.sort();
     n
 }
 
 fn sorted_names(r: &Repos, f: &FilterDefinition, sort: Sort) -> Vec<String> {
-    r.schematics.query(f, &sort).unwrap().items.into_iter().map(|s| s.name).collect()
+    r.schematics.query(f, &sort, &[]).unwrap().items.into_iter().map(|s| s.name).collect()
 }
 
 fn with(conditions: Vec<Condition>) -> FilterDefinition {
@@ -80,7 +81,7 @@ fn default_filter_returns_everything_with_category_names() {
     let r = repos();
     add(&r, "A", Some("Farm"));
     add(&r, "B", None);
-    let items = r.schematics.query(&FilterDefinition::default(), &Sort::default()).unwrap().items;
+    let items = r.schematics.query(&FilterDefinition::default(), &Sort::default(), &[]).unwrap().items;
     assert_eq!(items.len(), 2);
     let a = items.iter().find(|s| s.name == "A").unwrap();
     assert_eq!(a.category_name.as_deref(), Some("Farm"));
@@ -333,7 +334,7 @@ fn deleted_field_condition_dropped_and_reported() {
     r.fields.delete(diff).unwrap();
     let mut c = cond(diff);
     c.range = Some(range(Some(4.0), None));
-    let result = r.schematics.query(&with(vec![c]), &Sort::default()).unwrap();
+    let result = r.schematics.query(&with(vec![c]), &Sort::default(), &[]).unwrap();
     assert_eq!(result.items.len(), 1);
     assert_eq!(result.dropped_conditions, vec![diff]);
 }
@@ -348,12 +349,12 @@ fn deleted_option_dropped() {
     r.fields.delete_option(size.options[1].id).unwrap();
     let mut c = cond(size.id);
     c.options = vec![size.options[1].id];
-    let result = r.schematics.query(&with(vec![c.clone()]), &Sort::default()).unwrap();
+    let result = r.schematics.query(&with(vec![c.clone()]), &Sort::default(), &[]).unwrap();
     assert_eq!(result.items.len(), 2);
     assert_eq!(result.dropped_conditions, vec![size.id]);
     // A mix of live and deleted options keeps the live ones.
     c.options = vec![size.options[0].id, size.options[1].id];
-    let result = r.schematics.query(&with(vec![c]), &Sort::default()).unwrap();
+    let result = r.schematics.query(&with(vec![c]), &Sort::default(), &[]).unwrap();
     assert_eq!(result.items.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["A"]);
     assert!(result.dropped_conditions.is_empty());
 }
@@ -378,7 +379,7 @@ fn empty_condition_is_ignored() {
     let r = repos();
     add(&r, "A", Some("Farm"));
     let diff = field(&r, "Farm", "Difficulty").id;
-    let result = r.schematics.query(&with(vec![cond(diff)]), &Sort::default()).unwrap();
+    let result = r.schematics.query(&with(vec![cond(diff)]), &Sort::default(), &[]).unwrap();
     assert_eq!(result.items.len(), 1);
     assert!(result.dropped_conditions.is_empty());
 }
@@ -472,7 +473,7 @@ fn done_line_tag_group_filter() {
     let plains = r.fields.add_option(biome.id, "plains", None, None).unwrap().id;
     let desert = r.fields.add_option(biome.id, "desert", None, None).unwrap().id;
     let farm = category_id(&r, "Farm");
-    let all = r.schematics.query(&FilterDefinition::default(), &Sort { key: SortKey::Name, desc: false }).unwrap().items;
+    let all = r.schematics.query(&FilterDefinition::default(), &Sort { key: SortKey::Name, desc: false }, &[]).unwrap().items;
     for s in &all {
         set_category(&r, s.id, Some(farm));
     }
@@ -483,35 +484,101 @@ fn done_line_tag_group_filter() {
     let mut c = cond(biome.id);
     c.options = vec![plains];
     let f = FilterDefinition { category: CategoryFilter::Id(farm), conditions: vec![c], ..FilterDefinition::default() };
-    let mut got: Vec<Uuid> = r.schematics.query(&f, &Sort::default()).unwrap().items.into_iter().map(|s| s.id).collect();
+    let mut got: Vec<Uuid> = r.schematics.query(&f, &Sort::default(), &[]).unwrap().items.into_iter().map(|s| s.id).collect();
     got.sort();
     let mut want = vec![all[0].id, all[3].id];
     want.sort();
     assert_eq!(got, want);
 }
 
-#[test]
-fn five_thousand_rows_query_under_one_second() {
-    let r = repos();
-    let diff = field(&r, "Farm", "Difficulty").id;
-    let carpet = field(&r, "Farm", "Carpet required").id;
-    let farm = category_id(&r, "Farm");
+/// 5,000 schematics; every tenth is a farm with a difficulty and a carpet value.
+fn five_thousand(r: &Repos) -> (Uuid, Uuid) {
+    let diff = field(r, "Farm", "Difficulty").id;
+    let carpet = field(r, "Farm", "Carpet required").id;
+    let farm = category_id(r, "Farm");
     for i in 0..5000 {
         let id = r.schematics.insert_imported(&sample(&format!("Farm number {i}"))).unwrap();
         if i % 10 == 0 {
-            set_category(&r, id, Some(farm));
-            set(&r, id, diff, FieldValue::Number((i / 10 % 5 + 1) as f64));
-            set(&r, id, carpet, FieldValue::Boolean(i % 20 == 0));
+            set_category(r, id, Some(farm));
+            set(r, id, diff, FieldValue::Number((i / 10 % 5 + 1) as f64));
+            set(r, id, carpet, FieldValue::Boolean(i % 20 == 0));
         }
     }
+    (diff, carpet)
+}
+
+#[test]
+fn five_thousand_rows_query_under_one_second() {
+    let r = repos();
+    let (diff, carpet) = five_thousand(&r);
     let mut d = cond(diff);
     d.range = Some(range(Some(2.0), Some(4.0)));
     let mut c = cond(carpet);
     c.boolean = Some(false);
     let f = FilterDefinition { search: "number".into(), conditions: vec![d, c], ..FilterDefinition::default() };
     let start = Instant::now();
-    let result = r.schematics.query(&f, &Sort { key: SortKey::Field(diff), desc: false }).unwrap();
+    let result = r.schematics.query(&f, &Sort { key: SortKey::Field(diff), desc: false }, &[]).unwrap();
     let elapsed = start.elapsed();
     assert!(!result.items.is_empty());
+    eprintln!("query took {elapsed:?}"); assert!(elapsed.as_secs_f64() < 1.0, "query took {elapsed:?}");
+}
+
+#[test]
+fn five_thousand_rows_with_two_included_fields_under_one_second() {
+    let r = repos();
+    let (diff, carpet) = five_thousand(&r);
+    let start = Instant::now();
+    let result = r.schematics.query(&FilterDefinition::default(), &Sort::default(), &[diff, carpet]).unwrap();
+    let elapsed = start.elapsed();
+    eprintln!("query took {elapsed:?}");
+    assert_eq!(result.items.len(), 5000);
+    assert_eq!(result.items.iter().filter(|s| s.field_values.len() == 2).count(), 500);
     assert!(elapsed.as_secs_f64() < 1.0, "query took {elapsed:?}");
+}
+
+#[test]
+fn query_includes_requested_field_values() {
+    let r = repos();
+    let diff = field(&r, "Farm", "Difficulty").id;
+    let carpet = field(&r, "Farm", "Carpet required").id;
+    let a = add(&r, "A", Some("Farm"));
+    add(&r, "B", Some("Farm"));
+    set(&r, a, diff, FieldValue::Number(3.0));
+    set(&r, a, carpet, FieldValue::Boolean(true));
+    let by_name = Sort { key: SortKey::Name, desc: false };
+    let items = r.schematics.query(&FilterDefinition::default(), &by_name, &[carpet, diff]).unwrap().items;
+    // In the fields' own order, whatever order they were asked for in.
+    assert_eq!(
+        items[0].field_values,
+        vec![
+            FieldValueEntry { field_id: diff, value: FieldValue::Number(3.0) },
+            FieldValueEntry { field_id: carpet, value: FieldValue::Boolean(true) },
+        ]
+    );
+    assert!(items[1].field_values.is_empty());
+    // Only the requested fields come back.
+    let items = r.schematics.query(&FilterDefinition::default(), &by_name, &[diff]).unwrap().items;
+    assert_eq!(items[0].field_values, vec![FieldValueEntry { field_id: diff, value: FieldValue::Number(3.0) }]);
+}
+
+#[test]
+fn query_skips_deleted_included_field() {
+    let r = repos();
+    let diff = field(&r, "Farm", "Difficulty").id;
+    let a = add(&r, "A", Some("Farm"));
+    set(&r, a, diff, FieldValue::Number(3.0));
+    r.fields.delete(diff).unwrap();
+    let items = r.schematics.query(&FilterDefinition::default(), &Sort::default(), &[diff, Uuid::new_v4()]).unwrap().items;
+    assert_eq!(items.len(), 1);
+    assert!(items[0].field_values.is_empty());
+}
+
+#[test]
+fn query_without_include_has_no_values() {
+    let r = repos();
+    let diff = field(&r, "Farm", "Difficulty").id;
+    let a = add(&r, "A", Some("Farm"));
+    set(&r, a, diff, FieldValue::Number(3.0));
+    let items = r.schematics.query(&FilterDefinition::default(), &Sort::default(), &[]).unwrap().items;
+    assert!(items[0].field_values.is_empty());
 }

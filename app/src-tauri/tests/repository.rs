@@ -43,7 +43,7 @@ fn insert_then_list_and_get() {
     let repo = repo();
     let id = repo.insert_imported(&sample("ab12")).unwrap();
 
-    let list = repo.query(&FilterDefinition::default(), &Sort::default()).unwrap().items;
+    let list = repo.query(&FilterDefinition::default(), &Sort::default(), &[]).unwrap().items;
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].id, id);
     assert_eq!(list[0].name, "Iron Farm");
@@ -67,7 +67,7 @@ fn soft_deleted_hidden_from_list_and_get() {
     let repo = repo();
     let id = repo.insert_imported(&sample("cd34")).unwrap();
     repo.soft_delete(id).unwrap();
-    assert!(repo.query(&FilterDefinition::default(), &Sort::default()).unwrap().items.is_empty());
+    assert!(repo.query(&FilterDefinition::default(), &Sort::default(), &[]).unwrap().items.is_empty());
     assert!(repo.get(id).unwrap().is_none());
 }
 
@@ -110,4 +110,22 @@ fn sha256_hex_known_value() {
         sha256_hex(b"abc"),
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     );
+}
+
+#[test]
+fn preview_png_returns_stored_bytes() {
+    let repo = repo();
+    let id = repo.insert_imported(&sample("ab12")).unwrap();
+    assert_eq!(repo.preview_png(id).unwrap(), Some(vec![1, 2, 3]));
+}
+
+#[test]
+fn preview_png_none_without_preview() {
+    let repo = repo();
+    let id = repo.insert_imported(&NewSchematic { preview_png: None, ..sample("cd34") }).unwrap();
+    assert_eq!(repo.preview_png(id).unwrap(), None);
+    assert_eq!(repo.preview_png(uuid::Uuid::new_v4()).unwrap(), None);
+    let with = repo.insert_imported(&sample("ef56")).unwrap();
+    repo.soft_delete(with).unwrap();
+    assert_eq!(repo.preview_png(with).unwrap(), None);
 }

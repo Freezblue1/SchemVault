@@ -16,6 +16,8 @@ export interface SchematicSummary {
   categoryId: string | null;
   categoryName: string | null;
   favorite: boolean;
+  /** Values of the fields passed as `includeFields`; empty otherwise. */
+  fieldValues: FieldValueEntry[];
 }
 
 export interface Material {
@@ -221,8 +223,8 @@ export interface ImportReport {
 
 // ---- Commands ----
 
-export const querySchematics = (filter: FilterDefinition, sort: Sort) =>
-  invoke<QueryResult>("query_schematics", { filter, sort });
+export const querySchematics = (filter: FilterDefinition, sort: Sort, includeFields: string[] = []) =>
+  invoke<QueryResult>("query_schematics", { filter, sort, includeFields });
 export const getSchematic = (id: string) => invoke<SchematicDetail | null>("get_schematic", { id });
 export const updateSchematic = (id: string, edit: SchematicEdit) => invoke<void>("update_schematic", { id, edit });
 export const setFieldValue = (schematicId: string, fieldId: string, value: FieldValue | null) =>

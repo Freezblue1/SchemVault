@@ -16,8 +16,9 @@ import {
   type FieldValue,
   type SchematicEdit,
 } from "../api/vault";
-import { formatSize, itemLabel } from "../format";
+import { formatFieldValue, formatItemRate, formatSize, itemLabel } from "../format";
 import { DimensionBox } from "./DimensionBox";
+import { ItemIcon } from "./ItemIcon";
 import { EditForm, type ValueChange } from "./EditForm";
 
 const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "Not recorded");
@@ -35,9 +36,9 @@ function FieldValueView({ field, value }: { field: Field; value: FieldValue }) {
         </>
       );
     case "number_range":
-      return <>{`${value.value.min.toLocaleString()} – ${value.value.max.toLocaleString()}`}</>;
     case "boolean":
-      return <>{value.value ? "Yes" : "No"}</>;
+    case "version_range":
+      return <>{formatFieldValue(field, value)}</>;
     case "single_choice":
     case "tags": {
       const ids = value.kind === "tags" ? value.value : [value.value];
@@ -47,6 +48,7 @@ function FieldValueView({ field, value }: { field: Field; value: FieldValue }) {
             const o = field.options.find((x) => x.id === id);
             return o ? (
               <li key={id} className="chip static" style={o.color ? { boxShadow: `inset 3px 0 0 ${o.color}` } : undefined}>
+                {o.iconItem && <ItemIcon itemId={o.iconItem} />}
                 {o.label}
               </li>
             ) : null;
@@ -58,18 +60,24 @@ function FieldValueView({ field, value }: { field: Field; value: FieldValue }) {
       return (
         <ul className="plain-list">
           {value.value.map((it) => (
-            <li key={it.itemId}>
-              {it.rate != null ? `${itemLabel(it.itemId)} — ${it.rate.toLocaleString()}/h` : itemLabel(it.itemId)}
+            <li key={it.itemId} className="with-icon">
+              <ItemIcon itemId={it.itemId} />
+              <span>{formatItemRate(it)}</span>
             </li>
           ))}
         </ul>
       );
-    case "version_range":
-      return <>{value.value.to ? `${value.value.from} – ${value.value.to}` : `${value.value.from} and newer`}</>;
   }
 }
 
-export function DetailPanel({ id, onClose }: { id: string; onClose: () => void }) {
+interface Props {
+  id: string;
+  onClose: () => void;
+  /** Open straight into the edit form (right after importing this schematic). */
+  startEditing?: boolean;
+}
+
+export function DetailPanel({ id, onClose, startEditing = false }: Props) {
   const queryClient = useQueryClient();
   const { data: s, isPending, error } = useQuery({ queryKey: ["schematic", id], queryFn: () => getSchematic(id) });
   const { data: fields = [] } = useQuery({
@@ -77,7 +85,7 @@ export function DetailPanel({ id, onClose }: { id: string; onClose: () => void }
     queryFn: () => listFields(s?.categoryId ?? null),
     enabled: !!s,
   });
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(startEditing);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const editData = useQuery({
     queryKey: ["edit-data"],
@@ -266,7 +274,10 @@ export function DetailPanel({ id, onClose }: { id: string; onClose: () => void }
           <tbody>
             {s.materials.map((m) => (
               <tr key={m.itemId}>
-                <td>{itemLabel(m.itemId)}</td>
+                <td className="with-icon">
+                  <ItemIcon itemId={m.itemId} />
+                  <span>{itemLabel(m.itemId)}</span>
+                </td>
                 <td className="num">{m.count.toLocaleString()}</td>
               </tr>
             ))}

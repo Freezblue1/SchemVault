@@ -5,8 +5,11 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::{Condvar, Mutex, RwLock, RwLockReadGuard};
+use std::time::Duration;
 
 use serde::Serialize;
+use serde_json::Value;
 
 #[derive(Debug, thiserror::Error)]
 pub enum GameDataError {
@@ -25,10 +28,100 @@ pub struct ItemInfo {
     pub name: String,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Default)]
 pub struct ItemCatalog {
     pub game_version: Option<String>,
     items: Vec<ItemInfo>,
+    /// Kept open so icon lookups don't re-read the jar's index each time.
+    jar: Option<Mutex<zip::ZipArchive<File>>>,
+    /// Icon bytes by short item id; misses are cached too.
+    icon_cache: Mutex<HashMap<String, Option<Vec<u8>>>>,
+}
+
+/// Texture slots to show, best first: flat items use `layer0`; for blocks the side reads better
+/// than the top (logs show bark, grass shows green instead of an untinted grey top).
+const TEXTURE_KEYS: [&str; 9] = ["layer0", "all", "side", "front", "top", "end", "particle", "texture", "cross"];
+const MAX_DEPTH: usize = 8;
+
+/// `minecraft:block/stone` → `block/stone`; other namespaces aren't in the vanilla jar.
+fn short_ref(r: &str) -> Option<&str> {
+    let r = r.strip_prefix("minecraft:").unwrap_or(r);
+    (!r.contains(':')).then_some(r)
+}
+
+fn read_entry(zip: &mut zip::ZipArchive<File>, name: &str) -> Option<Vec<u8>> {
+    let mut f = zip.by_name(name).ok()?;
+    let mut buf = Vec::with_capacity(f.size() as usize);
+    f.read_to_end(&mut buf).ok()?;
+    Some(buf)
+}
+
+fn read_json(zip: &mut zip::ZipArchive<File>, name: &str) -> Option<Value> {
+    serde_json::from_slice(&read_entry(zip, name)?).ok()
+}
+
+/// The first string under a `"model"` key, depth-first. Item definitions nest plain models
+/// inside `select`/`range_dispatch`/`condition` entries; any of them is a fine icon.
+fn first_model(v: &Value) -> Option<&str> {
+    match v {
+        Value::Object(m) => {
+            if let Some(Value::String(s)) = m.get("model") {
+                return Some(s);
+            }
+            m.values().find_map(first_model)
+        }
+        Value::Array(a) => a.iter().find_map(first_model),
+        _ => None,
+    }
+}
+
+/// A model's `textures`, merged along its `parent` chain (the child's entries win).
+fn merged_textures(zip: &mut zip::ZipArchive<File>, model: &str) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    let mut next = Some(model.to_string());
+    for _ in 0..MAX_DEPTH {
+        let Some(m) = next.take() else { break };
+        let Some(m) = short_ref(&m) else { break };
+        if m.starts_with("builtin/") {
+            break;
+        }
+        let Some(json) = read_json(zip, &format!("assets/minecraft/models/{m}.json")) else { break };
+        if let Some(Value::Object(t)) = json.get("textures") {
+            for (k, v) in t {
+                if let Value::String(s) = v {
+                    out.entry(k.clone()).or_insert_with(|| s.clone());
+                }
+            }
+        }
+        next = json.get("parent").and_then(Value::as_str).map(String::from);
+    }
+    out
+}
+
+/// The first preferred slot that resolves (following `#slot` references) to a texture path.
+fn pick_texture(t: &HashMap<String, String>) -> Option<String> {
+    TEXTURE_KEYS.iter().find_map(|key| {
+        let mut v = t.get(*key)?;
+        for _ in 0..MAX_DEPTH {
+            match v.strip_prefix('#') {
+                Some(slot) => v = t.get(slot)?,
+                None => return short_ref(v).map(String::from),
+            }
+        }
+        None
+    })
+}
+
+fn resolve_icon(zip: &mut zip::ZipArchive<File>, id: &str) -> Option<Vec<u8>> {
+    let from_model = read_json(zip, &format!("assets/minecraft/items/{id}.json"))
+        .and_then(|def| first_model(&def).map(String::from))
+        .and_then(|model| pick_texture(&merged_textures(zip, &model)))
+        .and_then(|tex| read_entry(zip, &format!("assets/minecraft/textures/{tex}.png")));
+    from_model.or_else(|| {
+        ["item/{}", "block/{}", "block/{}_side", "block/{}_front", "block/{}_top"]
+            .iter()
+            .find_map(|pat| read_entry(zip, &format!("assets/minecraft/textures/{}.png", pat.replace("{}", id))))
+    })
 }
 
 /// "iron_ingot" → "Iron ingot", matching the UI's fallback labels.
@@ -77,7 +170,26 @@ impl ItemCatalog {
             })
             .collect();
         let game_version = path.file_stem().map(|s| s.to_string_lossy().into_owned());
-        Ok(Self { game_version, items })
+        Ok(Self { game_version, items, jar: Some(Mutex::new(zip)), icon_cache: Mutex::default() })
+    }
+
+    /// The item's inventory icon as PNG bytes, following the game's item → model → texture chain,
+    /// then common texture names. `None` when nothing fits (the UI shows a letter instead).
+    pub fn icon_png(&self, item_id: &str) -> Option<Vec<u8>> {
+        let id = item_id.trim();
+        let id = id.strip_prefix("minecraft:").unwrap_or(id);
+        if id.is_empty() || !id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_') {
+            return None;
+        }
+        if let Some(hit) = self.icon_cache.lock().unwrap_or_else(|e| e.into_inner()).get(id) {
+            return hit.clone();
+        }
+        let found = self.jar.as_ref().and_then(|jar| {
+            let mut zip = jar.lock().unwrap_or_else(|e| e.into_inner());
+            resolve_icon(&mut zip, id)
+        });
+        self.icon_cache.lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string(), found.clone());
+        found
     }
 
     /// Case-insensitive substring search over id and name. Exact id or name matches come first,
@@ -107,6 +219,44 @@ impl ItemCatalog {
             .collect();
         hits.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.name.cmp(&b.1.name)));
         hits.into_iter().take(limit).map(|(_, it)| it.clone()).collect()
+    }
+}
+
+/// The catalog as the app holds it: empty until the background load finishes, which icon
+/// requests can wait for so icons shown right at startup don't miss.
+#[derive(Debug, Default)]
+pub struct SharedCatalog {
+    catalog: RwLock<ItemCatalog>,
+    ready: Mutex<bool>,
+    loaded: Condvar,
+}
+
+impl SharedCatalog {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn read(&self) -> RwLockReadGuard<'_, ItemCatalog> {
+        self.catalog.read().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Ends loading, with the loaded catalog or `None` when no game jar was found.
+    pub fn finish(&self, catalog: Option<ItemCatalog>) {
+        if let Some(c) = catalog {
+            *self.catalog.write().unwrap_or_else(|e| e.into_inner()) = c;
+        }
+        *self.ready.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        self.loaded.notify_all();
+    }
+
+    /// Waits up to `timeout` for loading to finish; true when it has.
+    pub fn wait_ready(&self, timeout: Duration) -> bool {
+        let ready = self.ready.lock().unwrap_or_else(|e| e.into_inner());
+        let (ready, _) = self
+            .loaded
+            .wait_timeout_while(ready, timeout, |r| !*r)
+            .unwrap_or_else(|e| e.into_inner());
+        *ready
     }
 }
 
