@@ -2,6 +2,8 @@
 //! the new block has them. Only palette entries change; block positions stay as they are, and
 //! entries that end up identical are merged.
 
+mod builtin;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
@@ -9,6 +11,8 @@ use serde::{Deserialize, Serialize};
 use crate::blocks::{table_for, BlockTable, TableNote};
 use crate::litematic::model::palette_counts;
 use crate::litematic::{codec, material_list, BlockState, Litematic, LitematicError, Region};
+
+pub use builtin::{builtin, builtin_schemes, SOURCE_PALETTE};
 
 /// One "this block → that block" rule. Ids have no namespace (`smooth_stone`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

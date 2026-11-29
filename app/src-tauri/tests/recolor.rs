@@ -5,7 +5,7 @@ use fastnbt::{LongArray, Value};
 use schematic_vault_lib::blocks::{tables, BlockTable};
 use schematic_vault_lib::litematic::codec;
 use schematic_vault_lib::litematic::{BlockState, Litematic};
-use schematic_vault_lib::recolor::{apply, map_state, plan, LineOutcome, Scheme, SchemeLine};
+use schematic_vault_lib::recolor::{apply, builtin, builtin_schemes, map_state, plan, LineOutcome, Scheme, SchemeLine, SOURCE_PALETTE};
 
 // ---- helpers ----
 
@@ -252,4 +252,149 @@ fn plan_counts_and_materials() {
     assert_eq!(p.after.get("minecraft:observer"), Some(&1));
     // Planning never changes the file.
     assert_eq!(states(&lit)["a"][0], st("smooth_stone", &[]));
+}
+
+// ---- built-in schemes and the done line ----
+
+const COLORS: [&str; 16] = [
+    "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue",
+    "brown", "green", "red", "black",
+];
+
+#[test]
+fn sixteen_builtins_with_expected_lines() {
+    let all = builtin_schemes();
+    assert_eq!(all.iter().map(|s| s.key.as_str()).collect::<Vec<_>>(), COLORS.map(|c| format!("builtin:{c}")));
+    assert_eq!(all[3].name, "Light blue");
+    assert!(all.iter().all(|s| s.builtin));
+    assert_eq!(SOURCE_PALETTE, ["glass", "glass_pane", "smooth_stone", "smooth_stone_slab", "stone_brick_stairs", "stone_brick_wall"]);
+    let gray = builtin("builtin:gray").unwrap();
+    assert_eq!(
+        gray.lines,
+        vec![
+            line("glass", "gray_stained_glass", None),
+            line("glass_pane", "gray_stained_glass_pane", None),
+            line("smooth_stone", "gray_concrete", None),
+            line("smooth_stone_slab", "gray_concrete_slab", Some("deepslate_brick_slab")),
+            line("stone_brick_stairs", "gray_concrete_stairs", Some("deepslate_brick_stairs")),
+            line("stone_brick_wall", "deepslate_brick_wall", None),
+        ]
+    );
+    let red = builtin("builtin:red").unwrap();
+    assert_eq!(red.lines.len(), 5);
+    assert!(red.lines.iter().all(|l| l.fallback.is_none()));
+    assert!(builtin("builtin:quartz").is_none());
+}
+
+#[test]
+fn builtin_targets_exist() {
+    let (old, new) = (table("1.17"), table("26.3"));
+    for s in builtin_schemes() {
+        for l in &s.lines {
+            assert!(new.contains(&l.target), "{} in 26.3", l.target);
+            if let Some(fb) = &l.fallback {
+                assert!(old.contains(fb), "{fb} in 1.17");
+            }
+            if !l.target.ends_with("_slab") && !l.target.ends_with("_stairs") {
+                assert!(old.contains(&l.target), "{} in 1.17", l.target);
+            }
+        }
+    }
+}
+
+/// Every state of the six source blocks, plus functional blocks that must never change.
+fn test_farm_palette() -> Vec<BlockState> {
+    let mut p = vec![st("air", &[]), st("glass", &[]), st("smooth_stone", &[])];
+    for ty in ["top", "bottom", "double"] {
+        for wl in ["true", "false"] {
+            p.push(st("smooth_stone_slab", &[("type", ty), ("waterlogged", wl)]));
+        }
+    }
+    for facing in ["north", "south", "west", "east"] {
+        for half in ["top", "bottom"] {
+            for shape in ["straight", "inner_left", "inner_right", "outer_left", "outer_right"] {
+                for wl in ["true", "false"] {
+                    p.push(st("stone_brick_stairs", &[("facing", facing), ("half", half), ("shape", shape), ("waterlogged", wl)]));
+                }
+            }
+        }
+    }
+    for (e, n, s, w, up, wl) in [
+        ("none", "low", "tall", "none", "true", "false"),
+        ("tall", "tall", "tall", "tall", "false", "true"),
+        ("low", "none", "low", "none", "true", "false"),
+    ] {
+        p.push(st("stone_brick_wall", &[("east", e), ("north", n), ("south", s), ("west", w), ("up", up), ("waterlogged", wl)]));
+    }
+    for (e, n, s, w, wl) in [("true", "false", "true", "false", "false"), ("false", "true", "false", "true", "true"), ("false", "false", "false", "false", "false")] {
+        p.push(st("glass_pane", &[("east", e), ("north", n), ("south", s), ("waterlogged", wl), ("west", w)]));
+    }
+    p.push(st("observer", &[("facing", "up"), ("powered", "false")]));
+    p.push(st("redstone_wire", &[("east", "side"), ("north", "none"), ("power", "0"), ("south", "none"), ("west", "side")]));
+    p.push(st("white_stained_glass", &[]));
+    p.push(st("stone_bricks", &[]));
+    p.push(st("smooth_quartz_slab", &[("type", "top"), ("waterlogged", "false")]));
+    p
+}
+
+fn test_farm(data_version: i32) -> (Vec<BlockState>, Litematic) {
+    let palette = test_farm_palette();
+    let indices: Vec<u32> = (0..palette.len() as u32).collect();
+    let lit = farm(data_version, &[("farm", palette.clone(), indices)]);
+    (palette, lit)
+}
+
+/// What the Gray scheme must turn `s` into, with `slab_stairs` as the slab/stairs material.
+fn gray_expected(s: &BlockState, slab_stairs: &str) -> BlockState {
+    let renamed = |name: &str| BlockState { name: format!("minecraft:{name}"), properties: s.properties.clone() };
+    match s.name.trim_start_matches("minecraft:") {
+        "glass" => st("gray_stained_glass", &[]),
+        "smooth_stone" => st("gray_concrete", &[]),
+        "glass_pane" => renamed("gray_stained_glass_pane"),
+        "smooth_stone_slab" => renamed(&format!("{slab_stairs}_slab")),
+        "stone_brick_stairs" => renamed(&format!("{slab_stairs}_stairs")),
+        "stone_brick_wall" => renamed("deepslate_brick_wall"),
+        _ => s.clone(),
+    }
+}
+
+fn check_gray(data_version: i32, slab_stairs: &str) {
+    let (palette, lit) = test_farm(data_version);
+    let (out, p) = apply(&lit, &builtin("builtin:gray").unwrap(), &[]).unwrap();
+    let back = Litematic::from_bytes(&out.to_bytes().unwrap()).unwrap();
+    let got = &states(&back)["farm"];
+    assert_eq!(got.len(), palette.len());
+    for (before, after) in palette.iter().zip(got) {
+        assert_eq!(after, &gray_expected(before, slab_stairs), "from {before:?}");
+    }
+    assert!(p.changes.iter().all(|c| !matches!(c.outcome, LineOutcome::KeptMissing { .. } | LineOutcome::NotPresent)));
+}
+
+#[test]
+fn gray_on_test_farm_26_3() {
+    check_gray(5023, "gray_concrete");
+}
+
+#[test]
+fn gray_on_test_farm_1_21() {
+    check_gray(V1_21, "deepslate_brick");
+}
+
+#[test]
+fn red_on_1_21_keeps_slabs_stairs_walls() {
+    let (palette, lit) = test_farm(V1_21);
+    let (out, p) = apply(&lit, &builtin("builtin:red").unwrap(), &[]).unwrap();
+    let got = &states(&out)["farm"];
+    for (before, after) in palette.iter().zip(got) {
+        let name = before.name.trim_start_matches("minecraft:");
+        let expected = match name {
+            "glass" => st("red_stained_glass", &[]),
+            "smooth_stone" => st("red_concrete", &[]),
+            "glass_pane" => BlockState { name: "minecraft:red_stained_glass_pane".into(), properties: before.properties.clone() },
+            _ => before.clone(),
+        };
+        assert_eq!(after, &expected);
+    }
+    let kept: Vec<&str> = p.changes.iter().filter(|c| matches!(c.outcome, LineOutcome::KeptMissing { .. })).map(|c| c.source.as_str()).collect();
+    assert_eq!(kept, ["smooth_stone_slab", "stone_brick_stairs"]);
 }
