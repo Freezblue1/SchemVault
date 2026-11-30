@@ -1,6 +1,6 @@
 [package]
 name = "schematic-vault"
-version = "0.3.0"
+version = "0.4.0"
 description = "Catalog, search and recolor Minecraft schematics"
 authors = ["Miche"]
 edition = "2024"
@@ -33,10 +33,15 @@ base64 = "0.22"
 tempfile = "3"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 percent-encoding = "2"
+axum = "0.8"
+tokio = { version = "1", features = ["net", "sync", "rt", "time"] }
 
 [dev-dependencies]
 
 proptest = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-util"] }
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
 
 [profile.release]
 codegen-units = 1

@@ -4,6 +4,17 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-01 — Phase 4: Local API
+
+### Added
+- A local web API for the companion mod, running while the app is open: read-only, on `127.0.0.1` only, with a new random token each launch. Requests addressed to any other host name are refused, so web pages in a browser can't reach it.
+- `connection.json` next to the library database (`%APPDATA%\com.schematicvault.app`) tells the mod the address and token. It's written when the app starts and removed when it closes.
+- Endpoints for status, categories, fields, saved filters, schematic search (text, category, "compatible with version", favorites, saved filters, sorting and paging, or the full filter format), details, preview images, color schemes, recolor plans with warnings, and downloading a schematic as imported or recolored, honouring blocks kept for that farm.
+- `docs/api.md`: the API reference, checked by a test that runs every example in it.
+
+### Changed
+- The Recolor command and the API share the same code for looking up schemes, reading the stored file, and naming recolored files.
+
 ## [0.3.0] - 2026-11-30 — Phase 3: Color schemes
 
 ### Added

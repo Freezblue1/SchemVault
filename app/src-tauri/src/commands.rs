@@ -234,10 +234,7 @@ pub fn list_version_choices() -> Vec<VersionChoice> {
 
 /// A built-in scheme or one of the user's.
 fn scheme_for(state: &AppState, key: &str) -> CmdResult<Scheme> {
-    match recolor::builtin(key) {
-        Some(s) => Ok(s),
-        None => state.schemes.get(id(key)?).map_err(err),
-    }
+    recolor::scheme_by_key(key, &state.schemes).map_err(err)
 }
 
 /// The id of a user scheme; built-in schemes can't be changed.
@@ -296,8 +293,7 @@ pub fn set_protected_blocks(state: State<'_, AppState>, schematic_id: String, bl
 
 /// The original file's bytes, read from the library.
 fn original_bytes(state: &AppState, schematic: Uuid) -> CmdResult<Vec<u8>> {
-    let rel = state.repo.stored_path(schematic).map_err(err)?.ok_or("This schematic is no longer in the library.")?;
-    std::fs::read(state.store.root().join(rel)).map_err(|e| format!("The schematic's file couldn't be read: {e}"))
+    crate::library::read_original(&state.store, &state.repo, schematic).map_err(err)
 }
 
 #[tauri::command]

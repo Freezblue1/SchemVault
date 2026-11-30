@@ -87,3 +87,15 @@ fn stored_path_of_schematic() {
     r.schematics.soft_delete(s).unwrap();
     assert_eq!(r.schematics.stored_path(s).unwrap(), None);
 }
+
+#[test]
+fn scheme_by_key_kinds() {
+    use schematic_vault_lib::recolor::{scheme_by_key, SchemeLookupError};
+    let r = repos();
+    assert_eq!(scheme_by_key("builtin:gray", &r.schemes).unwrap().name, "Gray");
+    assert!(matches!(scheme_by_key("builtin:quartz", &r.schemes), Err(SchemeLookupError::NotFound)));
+    assert!(matches!(scheme_by_key("nope", &r.schemes), Err(SchemeLookupError::Invalid(_))));
+    assert!(matches!(scheme_by_key(&uuid::Uuid::new_v4().to_string(), &r.schemes), Err(SchemeLookupError::NotFound)));
+    let mine = r.schemes.create("Mine").unwrap();
+    assert_eq!(scheme_by_key(&mine.key, &r.schemes).unwrap().name, "Mine");
+}

@@ -6,6 +6,26 @@ use std::path::PathBuf;
 
 use sha2::{Digest, Sha256};
 
+#[derive(Debug, thiserror::Error)]
+pub enum ReadOriginalError {
+    #[error("this schematic is no longer in the library")]
+    NotFound,
+    #[error("the schematic's file couldn't be read: {0}")]
+    Io(#[from] std::io::Error),
+    #[error(transparent)]
+    Db(#[from] crate::db::DbError),
+}
+
+/// The stored original file of a schematic.
+pub fn read_original(
+    store: &FileStore,
+    repo: &impl crate::db::SchematicRepository,
+    id: uuid::Uuid,
+) -> Result<Vec<u8>, ReadOriginalError> {
+    let rel = repo.stored_path(id)?.ok_or(ReadOriginalError::NotFound)?;
+    Ok(fs::read(store.root().join(rel))?)
+}
+
 pub fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
