@@ -7,6 +7,8 @@ use schematic_vault_lib::db::{
 };
 use schematic_vault_lib::library::sha256_hex;
 
+pub mod api;
+
 pub struct Repos {
     pub db: Db,
     pub schematics: SqliteSchematicRepository,
