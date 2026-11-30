@@ -1,7 +1,9 @@
 //! The local REST API the companion mod uses: read-only, on 127.0.0.1, with a per-launch token.
 //! See `docs/api.md`.
 
+pub mod connection;
 mod error;
+mod server;
 mod recolor;
 mod schematics;
 
@@ -17,7 +19,9 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use uuid::Uuid;
 
+pub use connection::{ConnectionInfo, CONNECTION_FILE};
 pub use error::{ApiError, ApiResult};
+pub use server::{new_token, start, ApiHandle};
 
 use crate::db::{
     Category, CategoryRepository, Field, FieldRepository, FilterDefinition, SavedFilter, SavedFilterRepository,

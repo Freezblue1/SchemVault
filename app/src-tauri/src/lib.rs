@@ -10,11 +10,14 @@ pub mod mcversion;
 pub mod protocols;
 pub mod recolor;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use tauri::Manager;
 
 use commands::AppState;
+
+/// The running local API, stopped when the app exits.
+struct ApiControl(Mutex<Option<api::ApiHandle>>);
 use gamedata::{ItemCatalog, SharedCatalog};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -25,10 +28,10 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("preview", protocols::preview)
         .setup(|app| {
             // SCHEMATIC_VAULT_DATA_DIR points the app at another library (for trying changes
-            // without touching the real one).
-            let data_dir = match std::env::var_os("SCHEMATIC_VAULT_DATA_DIR") {
-                Some(dir) if !dir.is_empty() => std::path::PathBuf::from(dir),
-                _ => app.path().app_data_dir()?,
+            // without touching the real one). The API's connection file then goes there too.
+            let (data_dir, connection_dir) = match std::env::var_os("SCHEMATIC_VAULT_DATA_DIR") {
+                Some(dir) if !dir.is_empty() => (std::path::PathBuf::from(&dir), std::path::PathBuf::from(dir)),
+                _ => (app.path().app_data_dir()?, app.path().app_config_dir()?),
             };
             std::fs::create_dir_all(&data_dir)?;
             let db = db::Db::open(&data_dir.join("vault.db"))?;
@@ -39,10 +42,29 @@ pub fn run() {
                 fields: db::SqliteFieldRepository::new(db.clone()),
                 saved_filters: db::SqliteSavedFilterRepository::new(db.clone()),
                 schemes: db::SqliteSchemeRepository::new(db.clone()),
-                protected: db::SqliteProtectedBlockRepository::new(db),
-                store: library::FileStore::new(data_dir),
+                protected: db::SqliteProtectedBlockRepository::new(db.clone()),
+                store: library::FileStore::new(data_dir.clone()),
                 items: items.clone(),
             });
+            // The local API for the companion mod. The app works without it if it can't start.
+            let api_state = api::ApiState {
+                repo: db::SqliteSchematicRepository::new(db.clone()),
+                categories: db::SqliteCategoryRepository::new(db.clone()),
+                fields: db::SqliteFieldRepository::new(db.clone()),
+                saved_filters: db::SqliteSavedFilterRepository::new(db.clone()),
+                schemes: db::SqliteSchemeRepository::new(db.clone()),
+                protected: db::SqliteProtectedBlockRepository::new(db),
+                store: library::FileStore::new(data_dir),
+                app_version: app.package_info().version.to_string(),
+            };
+            let handle = match tauri::async_runtime::block_on(api::start(api_state, connection_dir)) {
+                Ok(h) => Some(h),
+                Err(e) => {
+                    eprintln!("Schematic Vault: the local API couldn't start: {e}");
+                    None
+                }
+            };
+            app.manage(ApiControl(Mutex::new(handle)));
             // Reading the game jar takes a moment; the item picker works by id until it's done.
             std::thread::spawn(move || {
                 let catalog = gamedata::find_client_jar(&gamedata::default_roots())
@@ -94,6 +116,14 @@ pub fn run() {
             commands::search_blocks,
             commands::unknown_blocks,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event
+                && let Some(control) = app.try_state::<ApiControl>()
+                && let Some(handle) = control.0.lock().unwrap_or_else(|e| e.into_inner()).take()
+            {
+                handle.shutdown();
+            }
+        });
 }
