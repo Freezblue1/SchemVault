@@ -248,3 +248,109 @@ async fn bad_and_unknown_ids() {
     assert_eq!(r.json()["error"]["code"], "not_found");
     assert_eq!(h.get(&format!("/api/v1/schematics/{}/preview.png", uuid::Uuid::new_v4())).await.status, StatusCode::NOT_FOUND);
 }
+
+// ---- schemes, recolor plans, downloads ----
+
+use schematic_vault_lib::db::{ProtectedBlockRepository, SchemeRepository};
+use schematic_vault_lib::litematic::Litematic;
+use schematic_vault_lib::recolor::SchemeLine;
+
+/// A user scheme "Barrels" that swaps hoppers for barrels; returns its key.
+fn barrels(h: &Harness) -> String {
+    let s = h.state.schemes.create("Barrels").unwrap();
+    let id = uuid::Uuid::parse_str(&s.key).unwrap();
+    h.state.schemes.set_lines(id, &[SchemeLine { source: "hopper".into(), target: "barrel".into(), fallback: None }]).unwrap();
+    s.key
+}
+
+fn palette_names(bytes: &[u8]) -> Vec<String> {
+    let lit = Litematic::from_bytes(bytes).unwrap();
+    lit.regions().unwrap().into_iter().flat_map(|r| r.palette.into_iter().map(|p| p.name)).collect()
+}
+
+#[tokio::test]
+async fn schemes_listed_builtins_first() {
+    let h = Harness::new();
+    let key = barrels(&h);
+    let j = h.get("/api/v1/schemes").await.json();
+    let keys: Vec<&str> = j.as_array().unwrap().iter().map(|s| s["key"].as_str().unwrap()).collect();
+    assert_eq!(keys.len(), 17);
+    assert_eq!(keys[0], "builtin:white");
+    assert_eq!(keys[16], key);
+    assert_eq!(j[16]["lines"][0]["target"], "barrel");
+}
+
+#[tokio::test]
+async fn recolor_plan_respects_protected() {
+    let h = Harness::new();
+    let key = barrels(&h);
+    let iron = h.id_of("Iron");
+    let j = h.get(&format!("/api/v1/schematics/{iron}/recolor?scheme={key}")).await.json();
+    assert_eq!(j["changes"][0]["outcome"]["kind"], "replaced");
+    assert!(j["changes"][0]["count"].as_u64().unwrap() > 0);
+    h.state.protected.set(iron, &["hopper".into()]).unwrap();
+    let j = h.get(&format!("/api/v1/schematics/{iron}/recolor?scheme={key}")).await.json();
+    assert_eq!(j["changes"][0]["outcome"]["kind"], "protected");
+    let gray = h.get(&format!("/api/v1/schematics/{iron}/recolor?scheme=builtin:gray")).await;
+    assert_eq!(gray.status, StatusCode::OK);
+    assert_eq!(gray.json()["changes"].as_array().unwrap().len(), 6);
+}
+
+#[tokio::test]
+async fn file_without_scheme_is_original_bytes() {
+    let h = Harness::new();
+    let iron = h.id_of("Iron");
+    let r = h.get(&format!("/api/v1/schematics/{iron}/file")).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.headers["content-type"], "application/octet-stream");
+    let stored = h.state.repo.stored_path(iron).unwrap().unwrap();
+    assert_eq!(r.body, std::fs::read(h.state.store.root().join(stored)).unwrap());
+    let cd = r.headers["content-disposition"].to_str().unwrap();
+    assert!(cd.starts_with("attachment; filename=\"Iron Farm 256 Pod OW.litematic\""), "{cd}");
+}
+
+#[tokio::test]
+async fn file_with_scheme_is_recolored() {
+    let h = Harness::new();
+    let key = barrels(&h);
+    let iron = h.id_of("Iron");
+    let before = h.get(&format!("/api/v1/schematics/{iron}/file")).await.body;
+    let r = h.get(&format!("/api/v1/schematics/{iron}/file?scheme={key}")).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let names = palette_names(&r.body);
+    assert!(names.iter().any(|n| n == "minecraft:barrel"));
+    assert!(!names.iter().any(|n| n == "minecraft:hopper"));
+    let cd = r.headers["content-disposition"].to_str().unwrap();
+    assert!(cd.contains("filename=\"Iron 256 Pod OW (Barrels).litematic\""), "{cd}");
+    // The stored original is untouched.
+    assert_eq!(h.get(&format!("/api/v1/schematics/{iron}/file")).await.body, before);
+    // Protected blocks are respected in downloads too.
+    h.state.protected.set(iron, &["hopper".into()]).unwrap();
+    let names = palette_names(&h.get(&format!("/api/v1/schematics/{iron}/file?scheme={key}")).await.body);
+    assert!(names.iter().any(|n| n == "minecraft:hopper"));
+}
+
+#[tokio::test]
+async fn download_name_is_safe_and_utf8() {
+    let h = Harness::new();
+    let lava = h.id_of("72k岩浆机v2");
+    let r = h.get(&format!("/api/v1/schematics/{lava}/file")).await;
+    let cd = r.headers["content-disposition"].to_str().unwrap();
+    assert!(cd.contains("filename=\"72k___v2.litematic\""), "{cd}");
+    assert!(cd.contains("filename*=UTF-8''72k%E5%B2%A9%E6%B5%86%E6%9C%BAv2%2Elitematic"), "{cd}");
+}
+
+async fn sub(h: &Harness, id: uuid::Uuid, rest: &str) -> StatusCode {
+    h.get(&format!("/api/v1/schematics/{id}/{rest}")).await.status
+}
+
+#[tokio::test]
+async fn unknown_scheme_is_404_missing_scheme_is_400() {
+    let h = Harness::new();
+    let iron = h.id_of("Iron");
+    assert_eq!(sub(&h, iron, "recolor").await, StatusCode::BAD_REQUEST);
+    assert_eq!(sub(&h, iron, "recolor?scheme=builtin:quartz").await, StatusCode::NOT_FOUND);
+    assert_eq!(sub(&h, iron, &format!("recolor?scheme={}", uuid::Uuid::new_v4())).await, StatusCode::NOT_FOUND);
+    assert_eq!(sub(&h, iron, "file?scheme=nope").await, StatusCode::BAD_REQUEST);
+    assert_eq!(h.get(&format!("/api/v1/schematics/{}/file", uuid::Uuid::new_v4())).await.status, StatusCode::NOT_FOUND);
+}

@@ -93,6 +93,46 @@ pub struct RecolorPlan {
 }
 
 #[derive(Debug, thiserror::Error)]
+pub enum SchemeLookupError {
+    #[error("no color scheme with that key")]
+    NotFound,
+    #[error("{0}")]
+    Invalid(String),
+    #[error(transparent)]
+    Db(crate::db::DbError),
+}
+
+/// A built-in scheme (`builtin:<color>`) or one of the user's (its id).
+pub fn scheme_by_key(key: &str, schemes: &impl crate::db::SchemeRepository) -> Result<Scheme, SchemeLookupError> {
+    if let Some(s) = builtin(key) {
+        return Ok(s);
+    }
+    if key.starts_with("builtin:") {
+        return Err(SchemeLookupError::NotFound);
+    }
+    let id = uuid::Uuid::parse_str(key.trim()).map_err(|_| SchemeLookupError::Invalid(format!("not a scheme key: {key}")))?;
+    schemes.get(id).map_err(|e| match e {
+        crate::db::DbError::NotFound => SchemeLookupError::NotFound,
+        other => SchemeLookupError::Db(other),
+    })
+}
+
+/// Makes `s` usable in a Windows file name: invalid characters become `_`, trailing dots and
+/// spaces go. Matches the UI's `defaultRecolorName`.
+fn file_safe(s: &str) -> String {
+    let replaced: String =
+        s.chars().map(|c| if "<>:\"/\\|?*".contains(c) || (c as u32) < 0x20 { '_' } else { c }).collect();
+    replaced.trim_end_matches(['.', ' ']).trim().to_string()
+}
+
+/// "Iron Farm (Gray).litematic".
+pub fn download_name(schematic_name: &str, scheme_name: &str) -> String {
+    let name = file_safe(schematic_name);
+    let name = if name.is_empty() { "Schematic".to_string() } else { name };
+    format!("{name} ({}).litematic", file_safe(scheme_name))
+}
+
+#[derive(Debug, thiserror::Error)]
 pub enum SaveError {
     #[error("{0}")]
     Litematic(#[from] LitematicError),

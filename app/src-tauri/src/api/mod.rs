@@ -2,6 +2,7 @@
 //! See `docs/api.md`.
 
 mod error;
+mod recolor;
 mod schematics;
 
 use std::sync::Arc;
@@ -117,7 +118,10 @@ pub fn router(state: ApiState, token: String, port: u16) -> Router {
         .route("/schematics", get(schematics::list))
         .route("/schematics/query", post(schematics::query))
         .route("/schematics/{id}", get(schematics::detail))
-        .route("/schematics/{id}/preview.png", get(schematics::preview));
+        .route("/schematics/{id}/preview.png", get(schematics::preview))
+        .route("/schemes", get(recolor::schemes))
+        .route("/schematics/{id}/recolor", get(recolor::plan))
+        .route("/schematics/{id}/file", get(recolor::file));
     Router::new()
         .nest("/api/v1", v1)
         .fallback(not_found)

@@ -78,3 +78,14 @@ fn search_blocks_ranks_exact_first() {
     assert_eq!(hits[0].name, "Gray concrete slab");
     assert!(search("zzzz_not_a_block", 5, |_| None).is_empty());
 }
+
+#[test]
+fn download_name_matches_ui_rules() {
+    use schematic_vault_lib::recolor::download_name;
+    // The same cases as the UI's defaultRecolorName test.
+    assert_eq!(download_name("Iron Farm", "Gray"), "Iron Farm (Gray).litematic");
+    assert_eq!(download_name("a<b>c:d\"e/f\\g|h?i*j", "Red"), "a_b_c_d_e_f_g_h_i_j (Red).litematic");
+    assert_eq!(download_name("72k岩浆机v2", "Light blue"), "72k岩浆机v2 (Light blue).litematic");
+    assert_eq!(download_name("Farm.  ", "My/scheme"), "Farm (My_scheme).litematic");
+    assert_eq!(download_name("", "Gray"), "Schematic (Gray).litematic");
+}
