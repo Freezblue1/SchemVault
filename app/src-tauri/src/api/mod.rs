@@ -2,6 +2,7 @@
 //! See `docs/api.md`.
 
 mod error;
+mod schematics;
 
 use std::sync::Arc;
 
@@ -10,7 +11,7 @@ use axum::http::header::{AUTHORIZATION, HOST};
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use uuid::Uuid;
@@ -112,7 +113,11 @@ pub fn router(state: ApiState, token: String, port: u16) -> Router {
         .route("/status", get(status))
         .route("/categories", get(categories))
         .route("/fields", get(fields))
-        .route("/saved-filters", get(saved_filters));
+        .route("/saved-filters", get(saved_filters))
+        .route("/schematics", get(schematics::list))
+        .route("/schematics/query", post(schematics::query))
+        .route("/schematics/{id}", get(schematics::detail))
+        .route("/schematics/{id}/preview.png", get(schematics::preview));
     Router::new()
         .nest("/api/v1", v1)
         .fallback(not_found)
