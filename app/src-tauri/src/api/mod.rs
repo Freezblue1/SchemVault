@@ -32,6 +32,23 @@ use crate::library::FileStore;
 
 pub const API_VERSION: u32 = 1;
 
+/// Every route under `/api/v1`, as (method, path). `docs/api.md` must document each one; a test
+/// checks that, and that each is actually routed.
+pub const ROUTES: [(&str, &str); 12] = [
+    ("GET", "/status"),
+    ("GET", "/categories"),
+    ("GET", "/fields"),
+    ("GET", "/saved-filters"),
+    ("GET", "/schematics"),
+    ("POST", "/schematics/query"),
+    ("GET", "/schematics/{id}"),
+    ("GET", "/schematics/{id}/preview.png"),
+    ("GET", "/schemes"),
+    ("GET", "/schematics/{id}/recolor"),
+    ("GET", "/schematics/{id}/file"),
+    ("GET", "/schematics/{id}/file?scheme={scheme}"),
+];
+
 /// What the handlers read from; clones of the repositories the window uses.
 #[derive(Clone)]
 pub struct ApiState {
