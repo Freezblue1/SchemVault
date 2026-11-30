@@ -139,5 +139,6 @@ Recolored schematic saved as a new file, with the scheme name in its filename; t
 
 ## Decisions made after the brief
 
+- 2026-11-30: Color schemes replace only a fixed source palette (glass, glass_pane, smooth_stone, smooth_stone_slab, stone_brick_stairs, stone_brick_wall). Built-ins are the 16 dye colors only, with no material themes. From 26.3, slabs and stairs become concrete slabs and stairs; before that, Gray uses deepslate brick and the other colors leave them unchanged; only Gray changes walls. Block tables come from Mojang's data reports. Recolors are saved through a save dialog, not stored. See the Phase 3 design.
 - 2026-11-28: The farm, building and tree fields are pre-made fields in the custom field system, all renameable and deletable. Field values are stored one database row per value. See the Phase 2 design.
 - 2026-11-27: Rendering previews from the schematic itself is deferred. Until then, cards show the embedded Litematica preview if present, otherwise a placeholder. (Option on the table: render in the app's webview with the `deepslate` library, textures read from the user's installed Minecraft client jar.)

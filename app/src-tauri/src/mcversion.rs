@@ -1,7 +1,7 @@
 //! Minecraft data version → release label.
 //!
-//! Values through 1.21.11 are from the Minecraft Wiki's data version list; 26.2 was read from
-//! the client jar's `version.json` (`world_version`). The final 26.1.x data versions were not
+//! Values through 1.21.11 are from the Minecraft Wiki's data version list; 26.2 and 26.3 were read from
+//! the game jars' `version.json` (`world_version`). The final 26.1.x data versions were not
 //! available, so files between 26.1 snapshot 1 and 26.2 are labelled "26.1.x".
 
 /// (data version, label), ascending.
@@ -17,7 +17,7 @@ const RELEASES: &[(i32, &str)] = &[
     (3463, "1.20"), (3465, "1.20.1"), (3578, "1.20.2"), (3698, "1.20.3"), (3700, "1.20.4"), (3837, "1.20.5"), (3839, "1.20.6"),
     (3953, "1.21"), (3955, "1.21.1"), (4080, "1.21.2"), (4082, "1.21.3"), (4189, "1.21.4"), (4325, "1.21.5"),
     (4435, "1.21.6"), (4438, "1.21.7"), (4440, "1.21.8"), (4554, "1.21.9"), (4556, "1.21.10"), (4671, "1.21.11"),
-    (4903, "26.2"),
+    (4903, "26.2"), (5023, "26.3"),
 ];
 
 /// First 26.1 snapshot; data versions from here until 26.2 are some 26.1.x build.
@@ -129,7 +129,8 @@ mod range_tests {
     }
     #[test]
     fn newest_line_is_open() {
-        assert_eq!(range_bounds("1.21", Some("26.2.x")), Some((3953, None)));
+        assert_eq!(range_bounds("1.21", Some("26.3.x")), Some((3953, None)));
+        assert_eq!(range_bounds("1.21", Some("26.2.x")), Some((3953, Some(5022))));
     }
     #[test]
     fn line_26_1_bounds() {

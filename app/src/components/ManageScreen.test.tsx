@@ -34,6 +34,14 @@ vi.mock("../api/vault", () => ({
   reorderOptions: vi.fn(async () => {}),
   deleteOption: vi.fn(async () => {}),
   searchItems: vi.fn(async () => [{ id: "minecraft:sand", name: "Sand" }]),
+  listColorSchemes: vi.fn(async () => [{ key: "builtin:gray", name: "Gray", builtin: true, lines: [] }]),
+  createColorScheme: vi.fn(),
+  renameColorScheme: vi.fn(),
+  duplicateColorScheme: vi.fn(),
+  deleteColorScheme: vi.fn(),
+  setSchemeLines: vi.fn(),
+  unknownBlocks: vi.fn(async () => []),
+  searchBlocks: vi.fn(async () => []),
 }));
 
 import * as api from "../api/vault";
@@ -137,6 +145,17 @@ describe("ManageScreen", () => {
     expect(screen.getByText(/Delete the Difficulty field\?/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Delete field" }));
     expect(api.deleteField).toHaveBeenCalledWith("f-diff");
+  });
+
+  it("color schemes entry opens the editor", async () => {
+    const user = userEvent.setup();
+    renderIt();
+    await user.click(await screen.findByRole("button", { name: "Color schemes" }));
+    expect(screen.getByRole("button", { name: "Color schemes" })).toHaveAttribute("aria-current", "true");
+    expect(await screen.findByLabelText("New scheme name")).toBeInTheDocument();
+    expect(screen.queryByLabelText("New field name")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Farm" }));
+    expect(await screen.findByLabelText("New field name")).toBeInTheDocument();
   });
 
   it("Back returns to the library", async () => {

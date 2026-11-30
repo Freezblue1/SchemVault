@@ -1,11 +1,13 @@
 pub mod commands;
 pub mod db;
+pub mod blocks;
 pub mod gamedata;
 pub mod import;
 pub mod library;
 pub mod litematic;
 pub mod mcversion;
 pub mod protocols;
+pub mod recolor;
 
 use std::sync::Arc;
 
@@ -34,7 +36,9 @@ pub fn run() {
                 repo: db::SqliteSchematicRepository::new(db.clone()),
                 categories: db::SqliteCategoryRepository::new(db.clone()),
                 fields: db::SqliteFieldRepository::new(db.clone()),
-                saved_filters: db::SqliteSavedFilterRepository::new(db),
+                saved_filters: db::SqliteSavedFilterRepository::new(db.clone()),
+                schemes: db::SqliteSchemeRepository::new(db.clone()),
+                protected: db::SqliteProtectedBlockRepository::new(db),
                 store: library::FileStore::new(data_dir),
                 items: items.clone(),
             });
@@ -76,6 +80,18 @@ pub fn run() {
             commands::delete_saved_filter,
             commands::list_version_choices,
             commands::search_items,
+            commands::list_color_schemes,
+            commands::create_color_scheme,
+            commands::rename_color_scheme,
+            commands::duplicate_color_scheme,
+            commands::delete_color_scheme,
+            commands::set_scheme_lines,
+            commands::get_protected_blocks,
+            commands::set_protected_blocks,
+            commands::plan_recolor,
+            commands::save_recolor,
+            commands::search_blocks,
+            commands::unknown_blocks,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

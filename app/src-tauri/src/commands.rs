@@ -6,11 +6,15 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 
+use crate::blocks::{self, BlockChoice};
 use crate::db::{
     Category, CategoryRepository, Field, FieldOption, FieldRepository, FieldValue, FilterDefinition, NewField,
-    QueryResult, SavedFilter, SavedFilterRepository, SchematicDetail, SchematicEdit, SchematicRepository, Sort,
-    SqliteCategoryRepository, SqliteFieldRepository, SqliteSavedFilterRepository, SqliteSchematicRepository,
+    ProtectedBlockRepository, QueryResult, SavedFilter, SavedFilterRepository, SchematicDetail, SchematicEdit,
+    SchematicRepository, SchemeRepository, Sort, SqliteCategoryRepository, SqliteFieldRepository,
+    SqliteProtectedBlockRepository, SqliteSavedFilterRepository, SqliteSchematicRepository, SqliteSchemeRepository,
 };
+use crate::litematic::Litematic;
+use crate::recolor::{self, RecolorPlan, Scheme, SchemeLine};
 use crate::gamedata::{ItemInfo, SharedCatalog};
 use crate::import::{self, ImportReport};
 use crate::library::FileStore;
@@ -21,6 +25,8 @@ pub struct AppState {
     pub categories: SqliteCategoryRepository,
     pub fields: SqliteFieldRepository,
     pub saved_filters: SqliteSavedFilterRepository,
+    pub schemes: SqliteSchemeRepository,
+    pub protected: SqliteProtectedBlockRepository,
     pub store: FileStore,
     /// Filled in the background at startup; empty until then or when no game jar is found.
     pub items: Arc<SharedCatalog>,
@@ -222,6 +228,111 @@ pub fn delete_saved_filter(state: State<'_, AppState>, id: String) -> CmdResult<
 #[tauri::command]
 pub fn list_version_choices() -> Vec<VersionChoice> {
     version_choices()
+}
+
+// ---- Color schemes ----
+
+/// A built-in scheme or one of the user's.
+fn scheme_for(state: &AppState, key: &str) -> CmdResult<Scheme> {
+    match recolor::builtin(key) {
+        Some(s) => Ok(s),
+        None => state.schemes.get(id(key)?).map_err(err),
+    }
+}
+
+/// The id of a user scheme; built-in schemes can't be changed.
+fn user_scheme(key: &str) -> CmdResult<Uuid> {
+    if key.starts_with("builtin:") {
+        return Err("Built-in schemes can't be changed. Duplicate one to make an editable copy.".into());
+    }
+    id(key)
+}
+
+#[tauri::command]
+pub fn list_color_schemes(state: State<'_, AppState>) -> CmdResult<Vec<Scheme>> {
+    let mut all = recolor::builtin_schemes();
+    all.extend(state.schemes.list().map_err(err)?);
+    Ok(all)
+}
+
+#[tauri::command]
+pub fn create_color_scheme(state: State<'_, AppState>, name: String) -> CmdResult<Scheme> {
+    state.schemes.create(&name).map_err(err)
+}
+
+#[tauri::command]
+pub fn rename_color_scheme(state: State<'_, AppState>, key: String, name: String) -> CmdResult<()> {
+    state.schemes.rename(user_scheme(&key)?, &name).map_err(err)
+}
+
+#[tauri::command]
+pub fn duplicate_color_scheme(state: State<'_, AppState>, key: String) -> CmdResult<Scheme> {
+    let source = scheme_for(&state, &key)?;
+    let copy = state.schemes.create(&format!("{} copy", source.name)).map_err(err)?;
+    let copy_id = id(&copy.key)?;
+    state.schemes.set_lines(copy_id, &source.lines).map_err(err)?;
+    state.schemes.get(copy_id).map_err(err)
+}
+
+#[tauri::command]
+pub fn delete_color_scheme(state: State<'_, AppState>, key: String) -> CmdResult<()> {
+    state.schemes.delete(user_scheme(&key)?).map_err(err)
+}
+
+#[tauri::command]
+pub fn set_scheme_lines(state: State<'_, AppState>, key: String, lines: Vec<SchemeLine>) -> CmdResult<()> {
+    state.schemes.set_lines(user_scheme(&key)?, &lines).map_err(err)
+}
+
+#[tauri::command]
+pub fn get_protected_blocks(state: State<'_, AppState>, schematic_id: String) -> CmdResult<Vec<String>> {
+    state.protected.list(id(&schematic_id)?).map_err(err)
+}
+
+#[tauri::command]
+pub fn set_protected_blocks(state: State<'_, AppState>, schematic_id: String, blocks: Vec<String>) -> CmdResult<()> {
+    state.protected.set(id(&schematic_id)?, &blocks).map_err(err)
+}
+
+/// The original file's bytes, read from the library.
+fn original_bytes(state: &AppState, schematic: Uuid) -> CmdResult<Vec<u8>> {
+    let rel = state.repo.stored_path(schematic).map_err(err)?.ok_or("This schematic is no longer in the library.")?;
+    std::fs::read(state.store.root().join(rel)).map_err(|e| format!("The schematic's file couldn't be read: {e}"))
+}
+
+#[tauri::command]
+pub async fn plan_recolor(state: State<'_, AppState>, schematic_id: String, scheme_key: String) -> CmdResult<RecolorPlan> {
+    let sid = id(&schematic_id)?;
+    let scheme = scheme_for(&state, &scheme_key)?;
+    let protected = state.protected.list(sid).map_err(err)?;
+    let lit = Litematic::from_bytes(&original_bytes(&state, sid)?).map_err(err)?;
+    recolor::plan(&lit, &scheme, &protected).map_err(err)
+}
+
+#[tauri::command]
+pub async fn save_recolor(
+    state: State<'_, AppState>,
+    schematic_id: String,
+    scheme_key: String,
+    path: String,
+) -> CmdResult<RecolorPlan> {
+    let sid = id(&schematic_id)?;
+    let scheme = scheme_for(&state, &scheme_key)?;
+    let protected = state.protected.list(sid).map_err(err)?;
+    let original = original_bytes(&state, sid)?;
+    let library = state.store.root().join("library");
+    recolor::save_to(&original, &scheme, &protected, std::path::Path::new(&path), &library).map_err(err)
+}
+
+#[tauri::command]
+pub fn search_blocks(state: State<'_, AppState>, query: String, limit: Option<usize>) -> Vec<BlockChoice> {
+    let items = state.items.read();
+    blocks::search(&query, limit.unwrap_or(20).min(200), |id| items.name_of(id).map(String::from))
+}
+
+#[tauri::command]
+pub fn unknown_blocks(ids: Vec<String>) -> Vec<String> {
+    blocks::unknown_in_newest(&ids)
 }
 
 #[tauri::command]

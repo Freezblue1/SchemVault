@@ -2,7 +2,8 @@
 #![allow(dead_code)]
 
 use schematic_vault_lib::db::{
-    Db, NewSchematic, SqliteCategoryRepository, SqliteFieldRepository, SqliteSchematicRepository,
+    Db, NewSchematic, SqliteCategoryRepository, SqliteFieldRepository, SqliteProtectedBlockRepository,
+    SqliteSchematicRepository, SqliteSchemeRepository,
 };
 use schematic_vault_lib::library::sha256_hex;
 
@@ -11,6 +12,8 @@ pub struct Repos {
     pub schematics: SqliteSchematicRepository,
     pub categories: SqliteCategoryRepository,
     pub fields: SqliteFieldRepository,
+    pub schemes: SqliteSchemeRepository,
+    pub protected: SqliteProtectedBlockRepository,
 }
 
 pub fn repos() -> Repos {
@@ -22,6 +25,8 @@ pub fn repos_on(db: Db) -> Repos {
         schematics: SqliteSchematicRepository::new(db.clone()),
         categories: SqliteCategoryRepository::new(db.clone()),
         fields: SqliteFieldRepository::new(db.clone()),
+        schemes: SqliteSchemeRepository::new(db.clone()),
+        protected: SqliteProtectedBlockRepository::new(db.clone()),
         db,
     }
 }

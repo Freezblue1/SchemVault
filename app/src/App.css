@@ -473,3 +473,59 @@ button.danger { background: var(--redstone); border-color: var(--redstone); colo
 /* Review after import */
 .library-notice .link-button { margin: 0 0 0 auto; }
 .report-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
+
+/* Recolor dialog */
+.recolor-dialog {
+  width: min(40rem, 92vw); max-height: 88vh; overflow: auto;
+  padding: 1.5rem; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel); color: var(--ink);
+}
+.recolor-dialog::backdrop { background: rgb(20 24 28 / 0.45); }
+.recolor-dialog h2 { font-size: var(--step-2); margin-bottom: 0.9rem; overflow-wrap: anywhere; }
+.recolor-schemes { display: grid; grid-template-columns: repeat(8, 2.25rem); gap: 0.4rem; margin-bottom: 0.6rem; }
+.swatch-button {
+  width: 2.25rem; height: 2.25rem; border-radius: 6px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
+}
+.swatch-button[aria-pressed="true"] { outline: 3px solid var(--copper); outline-offset: 2px; }
+.recolor-own { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.6rem; }
+.recolor-own button, .recolor-dialog .report-actions button {
+  padding: 0.35rem 0.8rem; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--panel); color: var(--ink); font: inherit; cursor: pointer;
+}
+.recolor-own button[aria-pressed="true"] { border-color: var(--copper); background: var(--copper-soft); }
+.recolor-dialog .report-actions { margin-top: 1rem; }
+.recolor-dialog .report-actions .primary { background: var(--copper); border-color: var(--copper); color: var(--copper-ink); font-weight: 700; }
+.recolor-dialog .report-actions button:disabled { opacity: 0.5; cursor: default; }
+.recolor-blocks, .recolor-materials { width: 100%; border-collapse: collapse; margin: 0.6rem 0; font-variant-numeric: tabular-nums; }
+.recolor-blocks td, .recolor-materials td, .recolor-materials th { padding: 0.3rem 0.4rem; border-bottom: 1px solid var(--line); text-align: left; }
+.recolor-materials th { font-size: var(--step--1); color: var(--muted); font-weight: 700; }
+.recolor-blocks .num, .recolor-materials .num { text-align: right; }
+.recolor-materials tr.changed td { background: color-mix(in srgb, var(--copper-soft) 60%, transparent); }
+.recolor-warnings { margin: 0.4rem 0; padding: 0.5rem 0.6rem 0.5rem 1.6rem; border-radius: 6px; background: color-mix(in srgb, var(--redstone) 12%, transparent); }
+.recolor-warnings li + li { margin-top: 0.2rem; }
+
+/* Color scheme editor */
+.manage-extra { list-style: none; margin: 1rem 0 0; padding: 0.75rem 0 0; border-top: 1px solid var(--line); }
+.schemes-editor { display: grid; gap: 0.6rem; align-content: start; }
+.schemes-editor > p { margin: 0; max-width: 60ch; }
+.schemes-heading { font-size: var(--step-0); margin-top: 0.4rem; }
+.scheme-card { margin-top: 0.5rem; padding: 0.9rem 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); display: grid; gap: 0.6rem; }
+.scheme-card-head { display: flex; align-items: center; gap: 0.5rem; }
+.scheme-card-head h3 { font-size: var(--step-1); margin-right: auto; }
+.scheme-card-head .inline-name { flex: 1; font-size: var(--step-1); font-weight: 700; }
+.scheme-card-head button { padding: 0.3rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
+.scheme-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.scheme-lines > li { padding-bottom: 0.5rem; border-bottom: 1px solid var(--line); }
+.scheme-line-main, .scheme-line-fallback, .scheme-new-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.scheme-line-fallback { margin: 0.25rem 0 0 1.5rem; }
+.scheme-line-fallback .link-button { margin-top: 0; font-size: var(--step--1); }
+.scheme-new-line .item-search { flex: 1 1 12rem; }
+.badge-warn { padding: 0 0.4rem; border-radius: 999px; font-size: var(--step--1); background: color-mix(in srgb, var(--redstone) 15%, transparent); color: var(--redstone); }
+.recolor-dialog .report-actions {
+  position: sticky; bottom: -1.5rem; margin: 1rem -1.5rem -1.5rem; padding: 0.75rem 1.5rem;
+  background: var(--panel); border-top: 1px solid var(--line);
+}
+/* The categories column is narrow: let its add form wrap instead of overflowing. */
+.manage-categories .add-row { flex-wrap: wrap; }
+.manage-categories .add-row input { flex: 1 1 8rem; min-width: 0; }

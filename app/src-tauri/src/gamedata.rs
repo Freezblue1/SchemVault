@@ -125,7 +125,7 @@ fn resolve_icon(zip: &mut zip::ZipArchive<File>, id: &str) -> Option<Vec<u8>> {
 }
 
 /// "iron_ingot" → "Iron ingot", matching the UI's fallback labels.
-fn label_from_id(id: &str) -> String {
+pub(crate) fn label_from_id(id: &str) -> String {
     let words = id.replace('_', " ");
     let mut chars = words.chars();
     match chars.next() {
@@ -190,6 +190,12 @@ impl ItemCatalog {
         });
         self.icon_cache.lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string(), found.clone());
         found
+    }
+
+    /// The English name of an item id (`minecraft:` optional).
+    pub fn name_of(&self, id: &str) -> Option<&str> {
+        let full = if id.contains(':') { id.to_string() } else { format!("minecraft:{id}") };
+        self.items.iter().find(|i| i.id == full).map(|i| i.name.as_str())
     }
 
     /// Case-insensitive substring search over id and name. Exact id or name matches come first,

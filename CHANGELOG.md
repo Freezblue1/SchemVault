@@ -4,6 +4,21 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30 — Phase 3: Color schemes
+
+### Added
+- Recolor a farm into any of the 16 dye colors from its detail panel (**Recolor…**). Only six building blocks are ever replaced: glass, glass panes, smooth stone, smooth stone slabs, stone brick stairs and stone brick walls. Everything else in the farm keeps its exact block and position.
+- The colors depend on the farm's Minecraft version. From 26.3, slabs and stairs become that color's concrete slabs and stairs. In older versions, Gray uses deepslate brick and the other colors leave slabs and stairs as built. Gray also turns stone brick walls into deepslate brick walls.
+- Block properties carry over: slabs stay top, bottom or double, stairs keep their direction, upside-down state and corner shape, walls and panes keep their connections, and waterlogging is kept. This works offline for every version from 1.17 to 26.3, from block data generated from Mojang's own reports.
+- The recolor dialog lists each block it changes with its count, lets you tick **Keep** to protect a block for that farm (remembered per farm), warns when a swap changes spawning, light, transparency, slipperiness or blast resistance, and shows the materials before and after.
+- **Save…** writes the recolored file wherever you choose, named like `Iron Farm (Gray).litematic`; the original in the library is never changed.
+- Your own color schemes on the manage screen (**Color schemes**): create, rename, duplicate and delete them; each line replaces one block with another, with an optional fallback for versions where the new block doesn't exist yet. Built-in colors can be duplicated to make an editable copy.
+- Minecraft 26.3 is recognised in version labels and filters.
+- `docs/manual-tests/recolor-in-litematica.md`: steps for checking a recolored file in Litematica.
+
+### Fixed
+- The category list on the manage screen no longer overflows its column.
+
 ## [0.2.0] - 2026-11-28 — Phase 2: Library & filters
 
 ### Added

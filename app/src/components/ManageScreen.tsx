@@ -26,6 +26,8 @@ import {
 import { itemLabel } from "../format";
 import { ItemIcon } from "./ItemIcon";
 import { ItemSearch } from "./inputs/ItemSearch";
+import { Confirm, InlineName } from "./InlineName";
+import { SchemesEditor } from "./SchemesEditor";
 
 export const KIND_LABELS: Record<FieldKind, string> = {
   text: "Text",
@@ -56,49 +58,6 @@ function moved<T>(items: T[], index: number, delta: number): T[] {
   const next = items.slice();
   [next[index], next[j]] = [next[j], next[index]];
   return next;
-}
-
-/** A text input that commits on Enter or when it loses focus, if the text changed. */
-function InlineName({ value, label, onCommit }: { value: string; label: string; onCommit: (v: string) => void }) {
-  const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
-  const commit = () => {
-    const t = text.trim();
-    if (t && t !== value) onCommit(t);
-    else setText(value);
-  };
-  return (
-    <input
-      type="text"
-      className="inline-name"
-      aria-label={label}
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          commit();
-        } else if (e.key === "Escape") setText(value);
-      }}
-    />
-  );
-}
-
-function Confirm({ text, action, onConfirm, onCancel }: { text: string; action: string; onConfirm: () => void; onCancel: () => void }) {
-  return (
-    <div className="confirm-box" role="alertdialog" aria-label={action}>
-      <p>{text}</p>
-      <div className="row-actions">
-        <button type="button" onClick={onCancel}>
-          Cancel
-        </button>
-        <button type="button" className="danger" onClick={onConfirm}>
-          {action}
-        </button>
-      </div>
-    </div>
-  );
 }
 
 function OptionsEditor({ field, refresh }: { field: Field; refresh: () => void }) {
@@ -235,6 +194,11 @@ export function ManageScreen({ onClose }: { onClose: () => void }) {
   /** `undefined` until categories load; `null` = the all-categories fields. */
   const [selected, setSelected] = useState<string | null | undefined>(undefined);
   const current = selected === undefined ? categories[0]?.id ?? null : selected;
+  const [showSchemes, setShowSchemes] = useState(false);
+  const pickCategory = (id: string | null) => {
+    setShowSchemes(false);
+    setSelected(id);
+  };
   const { data: listed = [] } = useQuery({ queryKey: ["fields", current], queryFn: () => listFields(current) });
   const fields = listed.filter((f) => f.categoryId === current);
   const [newCategory, setNewCategory] = useState("");
@@ -257,21 +221,21 @@ export function ManageScreen({ onClose }: { onClose: () => void }) {
         <button type="button" onClick={onClose}>
           Back to library
         </button>
-        <h2>Categories and fields</h2>
+        <h2>{showSchemes ? "Color schemes" : "Categories and fields"}</h2>
       </header>
       <div className="manage-body">
         <section className="manage-categories" aria-label="Categories">
           <ul>
             {categories.map((c) => (
-              <li key={c.id} className={c.id === current ? "selected" : undefined}>
-                <button type="button" className="manage-pick" aria-current={c.id === current} onClick={() => setSelected(c.id)}>
+              <li key={c.id} className={!showSchemes && c.id === current ? "selected" : undefined}>
+                <button type="button" className="manage-pick" aria-current={!showSchemes && c.id === current} onClick={() => pickCategory(c.id)}>
                   {c.name}
                 </button>
                 <span className="muted small">{c.schematicCount}</span>
               </li>
             ))}
-            <li className={current === null ? "selected" : undefined}>
-              <button type="button" className="manage-pick" aria-current={current === null} onClick={() => setSelected(null)}>
+            <li className={!showSchemes && current === null ? "selected" : undefined}>
+              <button type="button" className="manage-pick" aria-current={!showSchemes && current === null} onClick={() => pickCategory(null)}>
                 All categories
               </button>
             </li>
@@ -284,7 +248,7 @@ export function ManageScreen({ onClose }: { onClose: () => void }) {
               if (!n) return;
               void createCategory(n).then((c) => {
                 setNewCategory("");
-                setSelected(c.id);
+                pickCategory(c.id);
                 refresh();
               });
             }}
@@ -292,8 +256,20 @@ export function ManageScreen({ onClose }: { onClose: () => void }) {
             <input type="text" aria-label="New category name" placeholder="New category…" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} />
             <button type="submit">Add category</button>
           </form>
+          <ul className="manage-extra">
+            <li className={showSchemes ? "selected" : undefined}>
+              <button type="button" className="manage-pick" aria-current={showSchemes} onClick={() => setShowSchemes(true)}>
+                Color schemes
+              </button>
+            </li>
+          </ul>
         </section>
 
+        {showSchemes ? (
+          <section className="manage-fields" aria-label="Color schemes">
+            <SchemesEditor />
+          </section>
+        ) : (
         <section className="manage-fields" aria-label="Fields">
           {current !== null && (() => {
             const i = categories.findIndex((c) => c.id === current);
@@ -399,6 +375,7 @@ export function ManageScreen({ onClose }: { onClose: () => void }) {
             <button type="submit">Add field</button>
           </form>
         </section>
+        )}
       </div>
     </div>
   );

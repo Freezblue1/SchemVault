@@ -38,4 +38,11 @@ export function loadColumns(categoryId: string): string[] {
   }
 }
 
+const RECOLOR_DIR_KEY = "schematic-vault.recolor-dir";
+
+/** The folder the last recolored file was saved in. */
+export const loadRecolorDir = (): string | null => read(RECOLOR_DIR_KEY) || null;
+
+export const saveRecolorDir = (dir: string) => write(RECOLOR_DIR_KEY, dir);
+
 export const saveColumns = (categoryId: string, ids: string[]) => write(columnsKey(categoryId), JSON.stringify(ids));
