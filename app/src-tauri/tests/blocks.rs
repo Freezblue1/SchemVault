@@ -1,4 +1,4 @@
-use schematic_vault_lib::blocks::{newest, table_for, tables, TableNote};
+use schematic_vault_lib::blocks::{newest, table_for, tables, unknown_in_newest, TableNote};
 use schematic_vault_lib::mcversion::{mc_version_label, version_choices};
 
 const VERSIONS: [&str; 18] = [
@@ -78,4 +78,10 @@ fn version_label_26_3() {
     let c = version_choices();
     assert!(c.iter().any(|v| v.label == "26.3.x" && v.is_line));
     assert!(c.iter().any(|v| v.label == "26.3" && !v.is_line));
+}
+
+#[test]
+fn unknown_in_newest_lists_missing_ids() {
+    let ids = ["glass".to_string(), "minecraft:gray_concrete_slab".into(), "old_thing".into(), "create:glass".into()];
+    assert_eq!(unknown_in_newest(&ids), ["old_thing", "create:glass"]);
 }

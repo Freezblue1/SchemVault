@@ -49,6 +49,11 @@ impl BlockTable {
     }
 }
 
+/// The ids (as given) that aren't blocks in the newest version.
+pub fn unknown_in_newest(ids: &[String]) -> Vec<String> {
+    ids.iter().filter(|id| !newest().contains(id)).cloned().collect()
+}
+
 /// A block offered by the scheme editor's search.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

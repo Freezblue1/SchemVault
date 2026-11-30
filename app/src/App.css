@@ -504,3 +504,21 @@ button.danger { background: var(--redstone); border-color: var(--redstone); colo
 .recolor-materials tr.changed td { background: color-mix(in srgb, var(--copper-soft) 60%, transparent); }
 .recolor-warnings { margin: 0.4rem 0; padding: 0.5rem 0.6rem 0.5rem 1.6rem; border-radius: 6px; background: color-mix(in srgb, var(--redstone) 12%, transparent); }
 .recolor-warnings li + li { margin-top: 0.2rem; }
+
+/* Color scheme editor */
+.manage-extra { list-style: none; margin: 1rem 0 0; padding: 0.75rem 0 0; border-top: 1px solid var(--line); }
+.schemes-editor { display: grid; gap: 0.6rem; align-content: start; }
+.schemes-editor > p { margin: 0; max-width: 60ch; }
+.schemes-heading { font-size: var(--step-0); margin-top: 0.4rem; }
+.scheme-card { margin-top: 0.5rem; padding: 0.9rem 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); display: grid; gap: 0.6rem; }
+.scheme-card-head { display: flex; align-items: center; gap: 0.5rem; }
+.scheme-card-head h3 { font-size: var(--step-1); margin-right: auto; }
+.scheme-card-head .inline-name { flex: 1; font-size: var(--step-1); font-weight: 700; }
+.scheme-card-head button { padding: 0.3rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
+.scheme-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.scheme-lines > li { padding-bottom: 0.5rem; border-bottom: 1px solid var(--line); }
+.scheme-line-main, .scheme-line-fallback, .scheme-new-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.scheme-line-fallback { margin: 0.25rem 0 0 1.5rem; }
+.scheme-line-fallback .link-button { margin-top: 0; font-size: var(--step--1); }
+.scheme-new-line .item-search { flex: 1 1 12rem; }
+.badge-warn { padding: 0 0.4rem; border-radius: 999px; font-size: var(--step--1); background: color-mix(in srgb, var(--redstone) 15%, transparent); color: var(--redstone); }

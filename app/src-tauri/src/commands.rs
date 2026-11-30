@@ -331,6 +331,11 @@ pub fn search_blocks(state: State<'_, AppState>, query: String, limit: Option<us
 }
 
 #[tauri::command]
+pub fn unknown_blocks(ids: Vec<String>) -> Vec<String> {
+    blocks::unknown_in_newest(&ids)
+}
+
+#[tauri::command]
 pub fn search_items(state: State<'_, AppState>, query: String, limit: Option<usize>) -> Vec<ItemInfo> {
     let items = state.items.read();
     items.search(&query, limit.unwrap_or(20).min(200))

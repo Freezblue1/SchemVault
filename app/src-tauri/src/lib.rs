@@ -91,6 +91,7 @@ pub fn run() {
             commands::plan_recolor,
             commands::save_recolor,
             commands::search_blocks,
+            commands::unknown_blocks,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
