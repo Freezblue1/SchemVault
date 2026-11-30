@@ -227,7 +227,7 @@ async fn detail_has_preview_url_not_base64() {
 #[tokio::test]
 async fn preview_png_or_404() {
     let h = Harness::new();
-    let png = schematic_vault_lib::litematic::preview_png(&vec![-1i32; 4]).unwrap();
+    let png = schematic_vault_lib::litematic::preview_png(&[-1i32; 4]).unwrap();
     let id = h.state.repo.insert_imported(&NewSchematic { preview_png: Some(png.clone()), ..common::sample("With preview") }).unwrap();
     let j = h.get(&format!("/api/v1/schematics/{id}")).await.json();
     assert_eq!(j["previewUrl"], format!("/api/v1/schematics/{id}/preview.png"));

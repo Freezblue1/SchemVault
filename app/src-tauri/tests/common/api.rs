@@ -75,7 +75,7 @@ impl Harness {
         let def = FilterDefinition { category: schematic_vault_lib::db::CategoryFilter::Id(farm), ..Default::default() };
         let saved_filter = saved.create("Farms", &def).unwrap().id;
         let mut ids: Vec<(Uuid, String)> = items.into_iter().map(|s| (s.id, s.name)).collect();
-        ids.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+        ids.sort_by_key(|a| a.1.to_lowercase());
 
         let state = ApiState {
             repo: r.schematics.clone(),
