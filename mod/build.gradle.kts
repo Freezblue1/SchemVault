@@ -53,6 +53,8 @@ dependencies {
 loom.runConfigs.all {
     isIdeConfigGenerated = false
     runDir = "../../run"
+    // For dev clients: point the mod at a throwaway library's connection.json.
+    providers.environmentVariable("SCHEMATIC_VAULT_CONNECTION").orNull?.let { vmArg("-Dschematicvault.connection=$it") }
 }
 
 java {

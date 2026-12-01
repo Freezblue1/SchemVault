@@ -46,9 +46,9 @@ deps.malilib = "DbwDFxI9"    # 0.28.13
 ["26.2"]
 mod.mc_compat = "~26.2"
 deps.litematica = "CuniXtbo" # 0.28.8
-deps.malilib = "BnTeF91q"    # 0.29.7
+deps.malilib = "KvjmGjAV"    # 0.29.6 (0.29.7 refuses Litematica < 0.28.9)
 
 ["26.3"]
 mod.mc_compat = "~26.3"
 deps.litematica = "ZqV316KY" # 0.29.1
-deps.malilib = "231JjEDd"    # 0.30.3
+deps.malilib = "JX9bESec"    # 0.30.2 (0.30.3 refuses Litematica < 0.29.2)
