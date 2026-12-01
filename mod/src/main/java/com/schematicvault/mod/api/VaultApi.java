@@ -75,24 +75,47 @@ public final class VaultApi {
     }
 
     /**
-     * One page of results. If the app doesn't know the game version in {@code compatibleWith}
-     * (a newer game than the app), it searches again without it and sets {@code compatibilityDropped}.
+     * One page of results. If the app doesn't know the game version in {@code compatibleWith}, it
+     * tries the version's line ("26.1.2" -> "26.1.x"), then searches without a version and sets
+     * {@code compatibilityDropped}.
      */
     public Models.Page search(SearchParams params) throws NotRunningException, ApiException {
-        try {
+        if (params.compatibleWith == null) {
             return getJson("/schematics", params.toQuery(), Models.Page.class);
-        } catch (ApiException e) {
-            boolean unknownVersion = params.compatibleWith != null && "bad_request".equals(e.code)
-                    && e.getMessage() != null && e.getMessage().contains("unknown Minecraft version");
-            if (!unknownVersion) {
-                throw e;
-            }
-            SearchParams without = params.copy();
-            without.compatibleWith = null;
-            Models.Page page = getJson("/schematics", without.toQuery(), Models.Page.class);
-            page.compatibilityDropped = true;
-            return page;
         }
+        String[] labels = {params.compatibleWith, lineOf(params.compatibleWith), null};
+        for (String label : labels) {
+            if (label == null) {
+                break;
+            }
+            SearchParams p = params.copy();
+            p.compatibleWith = label;
+            try {
+                Models.Page page = getJson("/schematics", p.toQuery(), Models.Page.class);
+                page.compatibleWithUsed = label;
+                return page;
+            } catch (ApiException e) {
+                boolean unknownVersion = "bad_request".equals(e.code) && e.getMessage() != null
+                        && e.getMessage().contains("unknown Minecraft version");
+                if (!unknownVersion) {
+                    throw e;
+                }
+            }
+        }
+        SearchParams without = params.copy();
+        without.compatibleWith = null;
+        Models.Page page = getJson("/schematics", without.toQuery(), Models.Page.class);
+        page.compatibilityDropped = true;
+        return page;
+    }
+
+    /** "26.1.2" -> "26.1.x", "1.21.11" -> "1.21.x"; null when the label is already a line or too short. */
+    static String lineOf(String label) {
+        String[] parts = label.split("\\.");
+        if (parts.length < 2 || label.endsWith(".x")) {
+            return null;
+        }
+        return parts[0] + "." + parts[1] + ".x";
     }
 
     public Models.SchematicDetail schematic(String id) throws NotRunningException, ApiException {

@@ -64,6 +64,8 @@ public final class Models {
         public int offset;
         /** Set by the client: the app didn't know this game version, so it was searched without one. */
         public transient boolean compatibilityDropped;
+        /** Set by the client: the version label actually used (e.g. "26.1.x" for 26.1.2), or null. */
+        public transient String compatibleWithUsed;
     }
 
     public static final class Material {

@@ -52,7 +52,7 @@ class VaultApiTest {
                 return;
             case "/api/v1/schematics":
                 lastQuery.set(query);
-                if (query != null && query.contains("compatibleWith=26.4")) {
+                if (query != null && (query.contains("compatibleWith=26.4") || query.contains("compatibleWith=26.1.2"))) {
                     send(ex, 400, "{\"error\":{\"code\":\"bad_request\",\"message\":\"unknown Minecraft version: 26.4\"}}");
                     return;
                 }
@@ -203,8 +203,20 @@ class VaultApiTest {
         p.compatibleWith = "26.4";
         Models.Page page = api.search(p);
         assertTrue(page.compatibilityDropped);
+        assertNull(page.compatibleWithUsed);
         assertEquals(7, page.total);
         assertFalse(lastQuery.get() != null && lastQuery.get().contains("compatibleWith"), lastQuery.get());
+    }
+
+    @Test
+    void version_label_falls_back_to_line() throws Exception {
+        VaultApi api = api(writeConnection("t1", ownPid()));
+        SearchParams p = new SearchParams();
+        p.compatibleWith = "26.1.2";
+        Models.Page page = api.search(p);
+        assertFalse(page.compatibilityDropped);
+        assertEquals("26.1.x", page.compatibleWithUsed);
+        assertTrue(lastQuery.get().contains("compatibleWith=26.1.x"), lastQuery.get());
     }
 
     @Test
