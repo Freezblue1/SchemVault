@@ -73,3 +73,32 @@ async fn tokens_differ_between_starts() {
     one.stop().await;
     two.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn api_toggle_restarts_server() {
+    use schematic_vault_lib::api::ApiControl;
+    let h = Harness::new();
+    let dir = tempfile::tempdir().unwrap();
+    let control = ApiControl::new(h.state.clone(), dir.path().to_path_buf());
+    assert!(control.info().await.is_none());
+
+    control.start().await.unwrap();
+    let first = control.info().await.unwrap();
+    assert!(dir.path().join(CONNECTION_FILE).exists());
+    // Starting again while running keeps the same server.
+    control.start().await.unwrap();
+    assert_eq!(control.info().await.unwrap().token, first.token);
+
+    control.stop().await;
+    assert!(control.info().await.is_none());
+    assert!(!dir.path().join(CONNECTION_FILE).exists());
+    assert!(TcpStream::connect(("127.0.0.1", first.port)).await.is_err(), "port still open");
+
+    control.start().await.unwrap();
+    let second = control.info().await.unwrap();
+    assert_ne!(second.token, first.token);
+    let ok = raw_get(second.port, "/api/v1/status", Some(&second.token)).await;
+    assert!(ok.starts_with("HTTP/1.1 200"), "{ok}");
+    control.shutdown_now();
+    assert!(!dir.path().join(CONNECTION_FILE).exists());
+}

@@ -331,3 +331,76 @@ export const searchBlocks = (query: string, limit = 20) => invoke<BlockChoice[]>
 export const importPaths = (paths: string[]) => invoke<ImportReport>("import_paths", { paths });
 export const onImportProgress = (cb: (p: ImportProgress) => void): Promise<UnlistenFn> =>
   listen<ImportProgress>("import://progress", (e) => cb(e.payload));
+
+// ---- Settings, CurseForge instances, backups ----
+
+export interface Settings {
+  /** `null` = the default folder. */
+  instancesDir: string | null;
+  defaultInstancesDir: string | null;
+  apiEnabled: boolean;
+  apiRunning: boolean;
+}
+
+export type Loader = "fabric" | "quilt" | "forge" | "neoForge" | "vanilla" | "other";
+export type InstanceStatus = "notFabric" | "noBuild" | "upToDate" | "updateAvailable" | "notInstalled";
+
+export interface Instance {
+  name: string;
+  path: string;
+  gameVersion: string;
+  loader: Loader;
+  litematica: string | null;
+  malilib: string | null;
+  companion: string | null;
+  status: InstanceStatus;
+  /** The bundled version this instance would get, when there's a build for it. */
+  bundledVersion: string | null;
+}
+
+export interface InstancesList {
+  dir: string | null;
+  exists: boolean;
+  bundledVersion: string | null;
+  instances: Instance[];
+}
+
+export interface BackupManifest {
+  format: number;
+  appVersion: string;
+  createdAt: string;
+  schematicCount: number;
+  fileCount: number;
+}
+
+export interface RestorePreview {
+  token: string;
+  manifest: BackupManifest;
+  /** Schematics in the backup. */
+  schematicCount: number;
+  /** Schematics in the current library. */
+  currentCount: number;
+}
+
+export interface RestoreResult {
+  safetyBackup: string;
+  schematicCount: number;
+}
+
+export interface AppInfo {
+  version: string;
+  dataDir: string;
+  backupsDir: string;
+}
+
+export const getSettings = () => invoke<Settings>("get_settings");
+export const setInstancesDir = (path: string | null) => invoke<Settings>("set_instances_dir", { path });
+export const setApiEnabled = (enabled: boolean) => invoke<Settings>("set_api_enabled", { enabled });
+export const listInstances = () => invoke<InstancesList>("list_instances");
+export const installMod = (instancePath: string) => invoke<Instance>("install_mod", { instancePath });
+export const exportBackup = (path: string) => invoke<BackupManifest>("export_backup", { path });
+export const inspectBackup = (path: string) => invoke<RestorePreview>("inspect_backup", { path });
+export const restoreBackup = (token: string) => invoke<RestoreResult>("restore_backup", { token });
+export const cancelRestore = (token: string) => invoke<void>("cancel_restore", { token });
+export const appInfo = () => invoke<AppInfo>("app_info");
+export const openPath = (path: string) => invoke<void>("open_path", { path });

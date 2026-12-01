@@ -77,3 +77,48 @@ pub async fn start(state: ApiState, connection_dir: PathBuf) -> io::Result<ApiHa
     }
     Ok(ApiHandle { info, dir: connection_dir, signal: Some(tx), task })
 }
+
+/// Starts and stops the local API on request (the Settings switch), remembering what it needs to start.
+pub struct ApiControl {
+    state: ApiState,
+    dir: PathBuf,
+    handle: tokio::sync::Mutex<Option<ApiHandle>>,
+}
+
+impl ApiControl {
+    /// Not running until [`ApiControl::start`].
+    pub fn new(state: ApiState, connection_dir: PathBuf) -> Self {
+        ApiControl { state, dir: connection_dir, handle: tokio::sync::Mutex::new(None) }
+    }
+
+    /// Starts the server with a new token, unless it's already running.
+    pub async fn start(&self) -> io::Result<()> {
+        let mut handle = self.handle.lock().await;
+        if handle.is_none() {
+            *handle = Some(start(self.state.clone(), self.dir.clone()).await?);
+        }
+        Ok(())
+    }
+
+    /// Stops the server (removing the connection file) and waits until the port is closed.
+    pub async fn stop(&self) {
+        let running = self.handle.lock().await.take();
+        if let Some(h) = running {
+            h.stop().await;
+        }
+    }
+
+    /// The running server's connection details.
+    pub async fn info(&self) -> Option<ConnectionInfo> {
+        self.handle.lock().await.as_ref().map(|h| h.info.clone())
+    }
+
+    /// Stops the server without waiting, from sync code (the app's exit event).
+    pub fn shutdown_now(&self) {
+        if let Ok(mut handle) = self.handle.try_lock()
+            && let Some(h) = handle.take()
+        {
+            h.shutdown();
+        }
+    }
+}

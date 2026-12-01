@@ -154,7 +154,8 @@ fn newest(a: Option<String>, b: &str) -> Option<String> {
     }
 }
 
-fn read_instance(dir: &Path) -> Option<Instance> {
+/// The instance in `dir`, if it has a readable `minecraftinstance.json`.
+pub fn read(dir: &Path) -> Option<Instance> {
     let json = parse_json(&fs::read(dir.join("minecraftinstance.json")).ok()?)?;
     let name = json.get("name").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| {
         dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
@@ -196,7 +197,7 @@ pub fn scan(dir: &Path) -> io::Result<Vec<Instance>> {
     let mut found: Vec<Instance> = entries
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.is_dir())
-        .filter_map(|p| read_instance(&p))
+        .filter_map(|p| read(&p))
         .collect();
     found.sort_by_key(|i| i.name.to_lowercase());
     Ok(found)

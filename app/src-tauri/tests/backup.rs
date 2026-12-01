@@ -4,7 +4,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use schematic_vault_lib::backup::{export, inspect, restore, restore_with, BackupError, FailPoint, FORMAT};
+use schematic_vault_lib::backup::{clean_leftovers, export, inspect, restore, restore_with, BackupError, FailPoint, FORMAT};
 use schematic_vault_lib::db::{Db, FilterDefinition, SchematicRepository, SchematicSummary, Sort};
 use schematic_vault_lib::library::FileStore;
 
@@ -214,4 +214,15 @@ fn old_backup_is_migrated() {
     let conn = rusqlite::Connection::open(dest.path().join("vault.db")).unwrap();
     let v: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
     assert_eq!(v, 4);
+}
+
+#[test]
+fn leftovers_are_cleaned() {
+    let (dest, _db) = library(&["Old Farm"]);
+    fs::create_dir_all(dest.path().join(".restore-abc/library")).unwrap();
+    fs::create_dir_all(dest.path().join(".restore-old-def")).unwrap();
+    clean_leftovers(dest.path());
+    assert!(leftovers(dest.path()).is_empty());
+    assert!(dest.path().join("vault.db").exists());
+    assert!(dest.path().join("library").exists());
 }

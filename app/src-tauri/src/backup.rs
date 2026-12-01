@@ -192,6 +192,16 @@ pub fn inspect(archive: &Path, data_dir: &Path) -> Result<Prepared> {
     Ok(prepared)
 }
 
+/// Removes staging folders a crashed restore left in the data folder.
+pub fn clean_leftovers(data_dir: &Path) {
+    let Ok(entries) = fs::read_dir(data_dir) else { return };
+    for e in entries.flatten() {
+        if e.file_name().to_string_lossy().starts_with(".restore-") && e.path().is_dir() {
+            let _ = fs::remove_dir_all(e.path());
+        }
+    }
+}
+
 /// A step after which the test-only failure hook fails a restore.
 #[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
