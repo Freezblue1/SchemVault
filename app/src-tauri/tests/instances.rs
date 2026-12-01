@@ -234,3 +234,20 @@ fn install_creates_a_missing_mods_folder() {
     install(&dir, matching_jar(&jars, "26.3").unwrap()).unwrap();
     assert_eq!(jar_names(&dir), vec!["schematicvault-1.0.0+26.3.jar"]);
 }
+
+/// A locked old jar (Windows keeps files open by a running game locked) must not leave two copies.
+#[cfg(windows)]
+#[test]
+fn install_changes_nothing_when_an_old_jar_is_locked() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let jars = bundled_jars(&bundled(tmp.path(), "1.0.0"));
+    let dir = fake_instance(tmp.path(), "a", "Pack", "26.2", Some("fabric-0.20.1-26.2"));
+    let old = dir.join("mods/schematicvault-0.5.0+26.2.jar");
+    fake_jar(&old, "schematicvault", "0.5.0", Some("~26.2"));
+    // Open without FILE_SHARE_DELETE, so it can't be removed.
+    let _lock = fs::OpenOptions::new().read(true).share_mode(1 /* FILE_SHARE_READ */).open(&old).unwrap();
+
+    assert!(install(&dir, matching_jar(&jars, "26.2").unwrap()).is_err());
+    assert_eq!(jar_names(&dir), vec!["schematicvault-0.5.0+26.2.jar"]);
+}

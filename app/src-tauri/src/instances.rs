@@ -303,23 +303,47 @@ pub fn status<'a>(instance: &Instance, jars: &'a [ModJar]) -> (InstanceStatus, O
     (s, Some(jar))
 }
 
-/// Puts `jar` into `<instance>/mods` (through a temporary file, so a half-copied jar is never there)
-/// and then removes every other jar whose mod id is the companion's. Returns the installed path.
+/// Puts `jar` into `<instance>/mods` and removes every other jar whose mod id is the companion's.
+/// Returns the installed path.
+///
+/// Old copies are moved aside first (under names the game doesn't load), so if one can't be moved, for
+/// example because a running game has it locked, nothing changes. The new jar is written through a
+/// temporary file; if that fails the old copies are put back. Either way there's never two copies.
 pub fn install(instance_path: &Path, jar: &ModJar) -> io::Result<PathBuf> {
     let mods = instance_path.join("mods");
     fs::create_dir_all(&mods)?;
     let file_name = jar.path.file_name().ok_or_else(|| io::Error::other("bundled jar has no file name"))?;
     let target = mods.join(file_name);
+
+    let olds: Vec<PathBuf> = jar_files(&mods)
+        .into_iter()
+        .filter(|p| *p != target && read_mod_jar(p).is_some_and(|m| m.id == COMPANION_ID))
+        .collect();
+    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let put_back = |moved: &[(PathBuf, PathBuf)]| {
+        for (from, aside) in moved {
+            let _ = fs::rename(aside, from);
+        }
+    };
+    for old in olds {
+        let aside = mods.join(format!(".schematicvault-old-{}.tmp", uuid::Uuid::new_v4()));
+        if let Err(e) = fs::rename(&old, &aside) {
+            put_back(&moved);
+            return Err(e);
+        }
+        moved.push((old, aside));
+    }
+
     // Not a .jar while it's being written, so the game would never load it.
     let temp = mods.join(format!(".schematicvault-{}.tmp", uuid::Uuid::new_v4()));
     if let Err(e) = fs::copy(&jar.path, &temp).and_then(|_| fs::rename(&temp, &target)) {
         let _ = fs::remove_file(&temp);
+        put_back(&moved);
         return Err(e);
     }
-    for other in jar_files(&mods) {
-        if other != target && read_mod_jar(&other).is_some_and(|m| m.id == COMPANION_ID) {
-            fs::remove_file(&other)?;
-        }
+    for (_, aside) in &moved {
+        // A leftover .tmp file is never loaded, so a failure here is harmless.
+        let _ = fs::remove_file(aside);
     }
     Ok(target)
 }
