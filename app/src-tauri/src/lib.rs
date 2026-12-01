@@ -1,6 +1,7 @@
 pub mod commands;
 pub mod db;
 pub mod api;
+pub mod backup;
 pub mod blocks;
 pub mod gamedata;
 pub mod import;
