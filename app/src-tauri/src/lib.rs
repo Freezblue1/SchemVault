@@ -4,6 +4,7 @@ pub mod api;
 pub mod blocks;
 pub mod gamedata;
 pub mod import;
+pub mod instances;
 pub mod library;
 pub mod litematic;
 pub mod mcversion;
