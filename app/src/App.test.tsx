@@ -44,6 +44,9 @@ vi.mock("./api/vault", () => ({
   saveFilter: vi.fn(),
   renameSavedFilter: vi.fn(),
   deleteSavedFilter: vi.fn(),
+  listInstances: vi.fn(async () => ({ dir: "C:/cf/Instances", exists: true, bundledVersion: "1.0.0", instances: [] })),
+  installMod: vi.fn(),
+  openPath: vi.fn(),
 }));
 
 import * as api from "./api/vault";
@@ -153,5 +156,15 @@ describe("App", () => {
     expect(screen.getByLabelText("Category")).toHaveValue("");
     const lastFilter = querySchematics.mock.calls[querySchematics.mock.calls.length - 1][0];
     expect(lastFilter.category).toBeNull();
+  });
+
+  it("the Instances button opens the instances screen and Back returns", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(await screen.findByRole("button", { name: "Instances" }));
+    expect(await screen.findByRole("heading", { name: "CurseForge instances" })).toBeInTheDocument();
+    expect(await screen.findByText("No CurseForge instances found in C:/cf/Instances.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Back to library" }));
+    expect(await screen.findByRole("button", { name: "Instances" })).toBeInTheDocument();
   });
 });
