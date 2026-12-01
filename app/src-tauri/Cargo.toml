@@ -1,6 +1,6 @@
 [package]
 name = "schematic-vault"
-version = "0.5.0"
+version = "1.0.0"
 description = "Catalog, search and recolor Minecraft schematics"
 authors = ["Miche"]
 edition = "2024"
