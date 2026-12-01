@@ -4,6 +4,21 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-01 — Phase 6: CurseForge integration & polish
+
+### Added
+- **Instances** (top bar) lists your CurseForge instances: each one's Minecraft version and loader, and whether Litematica and the companion mod are installed. Mods are recognised by their mod id, so renamed jars count too.
+- **Install** and **Update** put the right build of the companion mod into an instance's `mods` folder and remove older copies of it. Nothing else in the folder is touched. Instances on Forge, NeoForge or vanilla, and versions without a build, say why there's no button. If Litematica is missing, the row warns you, because the game won't start with the mod without it.
+- **Settings** (top bar): choose the CurseForge instances folder, turn the companion mod's connection on or off (it starts or stops right away), export and import backups, open the backups and data folders, and see the app version.
+- **Export backup** saves the whole library as one `.zip` file: the database, every stored schematic file and a small manifest.
+- **Import backup** replaces your library with a backup after showing both libraries' schematic counts. Your current library is saved to the backups folder first. If anything goes wrong partway, the old library is put back. Older backups are brought up to date; backups from a newer app version are refused.
+- A Windows installer that installs for the current user only, with no admin rights needed. It includes the companion mod for all nine Minecraft versions. It isn't signed, so Windows SmartScreen asks once before running it.
+- A new app icon.
+
+### Changed
+- Opening the app a second time brings the open window forward instead of starting a second copy.
+- The companion mod is now version 1.0.0 too.
+
 ## [0.5.0] - 2026-12-01 — Phase 5: Companion mod
 
 ### Added

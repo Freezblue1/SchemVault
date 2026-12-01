@@ -61,14 +61,16 @@ button { font: inherit; color: inherit; }
 
 /* Top bar */
 .topbar {
-  display: flex; align-items: center; gap: 1rem;
+  display: flex; align-items: center; gap: 0.75rem;
   padding: 0.75rem 1.25rem;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
 .topbar h1 { font-size: var(--step-1); font-weight: 700; letter-spacing: -0.01em; }
 .topbar .count { color: var(--muted); font-size: var(--step--1); }
-.topbar .actions { margin-left: auto; display: flex; gap: 0.5rem; }
+.topbar .actions { margin-left: auto; display: flex; gap: 0.5rem; flex-shrink: 0; }
+/* Labels stay on one line; the search box gives up the space instead. */
+.topbar h1, .topbar button, .topbar .count { white-space: nowrap; }
 
 .topbar button, .import-report button {
   padding: 0.4rem 0.9rem;
@@ -195,7 +197,9 @@ main.with-filters.with-detail { grid-template-columns: 250px 1fr minmax(320px, 3
 
 /* Phase 2: search, favorites */
 .topbar .search {
-  flex: 0 1 26rem;
+  flex: 1 1 26rem;
+  max-width: 26rem;
+  min-width: 9rem;
   padding: 0.4rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: 6px;
