@@ -1,0 +1,54 @@
+# Shared and per-version properties (https://stonecutter.kikugie.dev/wiki/config/properties)
+mod.id = "schematicvault"
+mod.name = "Schematic Vault"
+mod.version = "0.5.0"
+
+deps.fabric_loader = "0.20.1"
+loomx.loom_version = "1.19.6"
+
+# Litematica and MaLiLib: Modrinth version ids (the newest build for that Minecraft version).
+
+["1.16.5"]
+mod.mc_compat = "1.16.5"
+deps.litematica = "odLw7Aly" # 0.0.0-dev.20210917.192300
+deps.malilib = "Lav6afIY"    # 0.10.0-dev.21+arne.8
+
+["1.17.1"]
+mod.mc_compat = "1.17.1"
+deps.litematica = "FExyLuF1" # 0.9.0
+deps.malilib = "HljUtdhE"    # 0.10.0-dev.26
+
+["1.18.2"]
+mod.mc_compat = "1.18.2"
+deps.litematica = "pF33JBAV" # 0.11.7
+deps.malilib = "MQW8YqA0"    # 0.12.3-alpha.1
+
+["1.19.4"]
+mod.mc_compat = "1.19.4"
+deps.litematica = "mbgJSGVz" # 0.14.7
+deps.malilib = "jYVl3riT"    # 0.15.4
+
+["1.20.6"]
+mod.mc_compat = "1.20.6"
+deps.litematica = "h226Yxd4" # 0.18.3
+deps.malilib = "WOM5o7Zn"    # 0.19.2
+
+["1.21.11"]
+mod.mc_compat = "1.21.11"
+deps.litematica = "mengBR9D" # 0.26.16
+deps.malilib = "LqY0Qpks"    # 0.27.21
+
+["26.1.2"]
+mod.mc_compat = "~26.1"
+deps.litematica = "w8P6TokG" # 0.27.14
+deps.malilib = "DbwDFxI9"    # 0.28.13
+
+["26.2"]
+mod.mc_compat = "~26.2"
+deps.litematica = "CuniXtbo" # 0.28.8
+deps.malilib = "KvjmGjAV"    # 0.29.6 (0.29.7 refuses Litematica < 0.28.9)
+
+["26.3"]
+mod.mc_compat = "~26.3"
+deps.litematica = "ZqV316KY" # 0.29.1
+deps.malilib = "JX9bESec"    # 0.30.2 (0.30.3 refuses Litematica < 0.29.2)

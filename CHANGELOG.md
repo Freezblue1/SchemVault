@@ -4,6 +4,18 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01 — Phase 5: Companion mod
+
+### Added
+- A Fabric companion mod (`mod/`) for Minecraft 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.6, 1.21.11, 26.1.2, 26.2 and 26.3, built from one codebase with Stonecutter.
+- A **Schematic Vault** button on Litematica's main menu opens an in-game browser: search, category, saved filters, "for this game version" (on by default), details and tags, and a color picker that shows how many blocks change and any farm-relevant warnings.
+- **Load** downloads the farm (recolored if a color is picked) into `schematics/Vault/` and opens Litematica's own load screen there.
+- If the app isn't running, the screen says so and offers Retry. All requests run in the background, so the game never waits on the app.
+- `docs/manual-tests/companion-mod.md`: installing a build by hand and checking it in each version.
+
+### Not yet
+- Schematic preview images aren't shown in-game.
+
 ## [0.4.0] - 2026-12-01 — Phase 4: Local API
 
 ### Added

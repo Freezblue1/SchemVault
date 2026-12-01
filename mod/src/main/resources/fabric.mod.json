@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "${id}",
+  "version": "${version}",
+  "name": "${name}",
+  "description": "Browse your Schematic Vault library from Litematica's menu and load farms, recolored or not.",
+  "authors": ["Schematic Vault"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.schematicvault.mod.SchematicVaultClient"]
+  },
+  "mixins": ["schematicvault.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.15",
+    "minecraft": "${minecraft}",
+    "java": ">=${java}",
+    "malilib": "*",
+    "litematica": "*"
+  }
+}
