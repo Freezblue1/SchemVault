@@ -79,6 +79,9 @@ public class VaultScreen extends GuiBase {
     @Override
     public void initGui() {
         super.initGui();
+        // Shown again (e.g. back from Litematica's load screen, whose parent is this screen):
+        // results must apply again.
+        closed = false;
         if (searchField == null) {
             // Created once and kept, so text and focus survive rebuilds; it never moves.
             searchField = new GuiTextFieldGeneric(10, 30, SEARCH_WIDTH, 20, this.font);
