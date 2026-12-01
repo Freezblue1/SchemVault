@@ -47,6 +47,14 @@ vi.mock("./api/vault", () => ({
   listInstances: vi.fn(async () => ({ dir: "C:/cf/Instances", exists: true, bundledVersion: "1.0.0", instances: [] })),
   installMod: vi.fn(),
   openPath: vi.fn(),
+  getSettings: vi.fn(async () => ({ instancesDir: null, defaultInstancesDir: "C:/cf/Instances", apiEnabled: true, apiRunning: true })),
+  appInfo: vi.fn(async () => ({ version: "1.0.0", dataDir: "C:/data", backupsDir: "C:/data/backups" })),
+  setInstancesDir: vi.fn(),
+  setApiEnabled: vi.fn(),
+  exportBackup: vi.fn(),
+  inspectBackup: vi.fn(),
+  restoreBackup: vi.fn(),
+  cancelRestore: vi.fn(),
 }));
 
 import * as api from "./api/vault";
@@ -166,5 +174,16 @@ describe("App", () => {
     expect(await screen.findByText("No CurseForge instances found in C:/cf/Instances.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back to library" }));
     expect(await screen.findByRole("button", { name: "Instances" })).toBeInTheDocument();
+  });
+
+  it("the Settings button opens settings, and Change folder in Instances goes there too", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+    expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Back to library" }));
+    await user.click(await screen.findByRole("button", { name: "Instances" }));
+    await user.click(await screen.findByRole("button", { name: "Change folder in Settings" }));
+    expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
   });
 });

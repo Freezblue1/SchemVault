@@ -29,6 +29,7 @@ import { FilterPanel } from "./components/FilterPanel";
 import { SavedFilters } from "./components/SavedFilters";
 import { ManageScreen } from "./components/ManageScreen";
 import { InstancesScreen } from "./components/InstancesScreen";
+import { SettingsScreen } from "./components/SettingsScreen";
 
 export default function App() {
   const queryClient = useQueryClient();
@@ -187,6 +188,23 @@ export default function App() {
     );
   }
 
+  if (screen === "settings") {
+    return (
+      <div className="app">
+        <SettingsScreen
+          onClose={() => setScreen("library")}
+          onRestored={() => {
+            // Everything shown came from the old library.
+            select(null);
+            setSearchText("");
+            setFilter(emptyFilter());
+            void queryClient.invalidateQueries();
+          }}
+        />
+      </div>
+    );
+  }
+
   if (managing) {
     return (
       <div className="app">
@@ -230,6 +248,9 @@ export default function App() {
         <div className="actions">
           <button type="button" onClick={() => setScreen("instances")}>
             Instances
+          </button>
+          <button type="button" onClick={() => setScreen("settings")}>
+            Settings
           </button>
           <button type="button" onClick={() => pick(false)} disabled={importing}>
             Import files

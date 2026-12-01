@@ -552,3 +552,19 @@ button.danger { background: var(--redstone); border-color: var(--redstone); colo
 .instances-table button { padding: 0.35rem 0.8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; }
 .instances-table button:hover:not(:disabled) { border-color: var(--copper); }
 .instances-table button.primary { background: var(--copper); border-color: var(--copper); color: var(--copper-ink); }
+
+/* Settings */
+.settings { flex: 1; min-height: 0; overflow: auto; padding: 1.25rem 1.5rem 2rem; display: grid; align-content: start; gap: 1rem; max-width: 46rem; }
+.settings-section { display: grid; gap: 0.5rem; padding: 1rem 1.1rem; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.settings-section h3 { font-size: var(--step-0); font-weight: 700; }
+.settings-value { font-variant-numeric: tabular-nums; }
+.settings-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.settings-section button:not(.link-button) { padding: 0.35rem 0.8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; }
+.settings-section button:not(.link-button):hover:not(:disabled) { border-color: var(--copper); }
+.settings-section button.danger { background: var(--redstone); border-color: var(--redstone); color: #fff; }
+.settings-section .confirm-box { margin-top: 0.25rem; }
+.api-on { color: var(--copper); font-weight: 700; }
+.settings-about { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 1rem; margin: 0; }
+.settings-about dt { color: var(--muted); }
+.settings-about dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.6rem; }
+.settings-about .link-button { margin: 0; }
