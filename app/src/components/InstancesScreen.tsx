@@ -21,6 +21,8 @@ function statusText(i: Instance): string {
       return "Up to date";
     case "updateAvailable":
       return "Update available";
+    case "newerInstalled":
+      return `Newer than this app's build (${i.bundledVersion})`;
     case "notInstalled":
       return "Not installed";
   }

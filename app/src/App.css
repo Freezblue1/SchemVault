@@ -551,7 +551,7 @@ button.danger { background: var(--redstone); border-color: var(--redstone); colo
 .instance-status { white-space: nowrap; }
 .status-upToDate { color: var(--copper); font-weight: 700; }
 .status-updateAvailable, .status-notInstalled { font-weight: 700; }
-.status-notFabric, .status-noBuild { color: var(--muted); }
+.status-notFabric, .status-noBuild, .status-newerInstalled { color: var(--muted); }
 .instances-table .row-actions { display: flex; gap: 0.4rem; justify-content: flex-end; white-space: nowrap; }
 .instances-table button { padding: 0.35rem 0.8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; }
 .instances-table button:hover:not(:disabled) { border-color: var(--copper); }

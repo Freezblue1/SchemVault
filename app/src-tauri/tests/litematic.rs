@@ -164,7 +164,7 @@ fn multi_region_counts_sum() {
 
 #[test]
 fn preview_png_roundtrip() {
-    let argb: Vec<i32> = (0..16).map(|i| 0xFF00_0000u32 as i32 | i * 0x10_1010).collect();
+    let argb: Vec<i32> = (0..16).map(|i| 0xFF00_0000u32 as i32 | (i * 0x10_1010)).collect();
     let png = preview_png(&argb).unwrap();
     let img = image::load_from_memory(&png).unwrap();
     assert_eq!((img.width(), img.height()), (4, 4));

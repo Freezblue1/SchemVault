@@ -251,3 +251,31 @@ fn install_changes_nothing_when_an_old_jar_is_locked() {
     assert!(install(&dir, matching_jar(&jars, "26.2").unwrap()).is_err());
     assert_eq!(jar_names(&dir), vec!["schematicvault-0.5.0+26.2.jar"]);
 }
+
+#[test]
+fn newer_installed_jar_is_not_downgraded() {
+    let tmp = tempfile::tempdir().unwrap();
+    let jars = bundled_jars(&bundled(tmp.path(), "1.0.0"));
+    let root = tmp.path().join("inst");
+    let newer = fake_instance(&root, "newer", "Newer", "26.2", Some("fabric-0.20.1-26.2"));
+    fake_jar(&newer.join("mods/sv.jar"), "schematicvault", "1.2.0", Some("~26.2"));
+    let dup = fake_instance(&root, "dup", "Dup", "26.2", Some("fabric-0.20.1-26.2"));
+    fake_jar(&dup.join("mods/a.jar"), "schematicvault", "1.0.0", Some("~26.2"));
+    fake_jar(&dup.join("mods/b.jar"), "schematicvault", "1.0.0", Some("~26.2"));
+
+    let found = scan(&root).unwrap();
+    let get = |n: &str| status(found.iter().find(|i| i.name == n).unwrap(), &jars).0;
+    assert_eq!(get("Newer"), InstanceStatus::NewerInstalled);
+    // Two copies of the same version still need the cleanup an update does.
+    assert_eq!(get("Dup"), InstanceStatus::UpdateAvailable);
+}
+
+/// Leftover jars from an older app version next to the new ones: the newest build wins.
+#[test]
+fn matching_prefers_the_newest_bundled_build() {
+    let tmp = tempfile::tempdir().unwrap();
+    let b = bundled(tmp.path(), "1.0.1");
+    fake_jar(&b.join("schematicvault-1.0.0+26.2.jar"), "schematicvault", "1.0.0", Some("~26.2"));
+    let jars = bundled_jars(&b);
+    assert_eq!(matching_jar(&jars, "26.2").unwrap().version, "1.0.1");
+}

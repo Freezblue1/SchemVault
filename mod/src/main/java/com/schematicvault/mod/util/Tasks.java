@@ -4,12 +4,16 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /** Runs API calls off the game's threads and hands results back on the client thread. */
 public final class Tasks {
-    private static final ExecutorService BACKGROUND = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "Schematic Vault API");
+    /** A few threads, so a long download doesn't hold up searches; callers drop out-of-date answers. */
+    private static final int THREADS = 3;
+    private static final AtomicInteger COUNT = new AtomicInteger();
+    private static final ExecutorService BACKGROUND = Executors.newFixedThreadPool(THREADS, r -> {
+        Thread t = new Thread(r, "Schematic Vault API " + COUNT.incrementAndGet());
         t.setDaemon(true);
         return t;
     });

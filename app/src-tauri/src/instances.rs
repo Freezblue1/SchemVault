@@ -80,6 +80,8 @@ pub enum InstanceStatus {
     NoBuild,
     UpToDate,
     UpdateAvailable,
+    /// A newer companion than the bundled one is installed; the app won't replace it with an older one.
+    NewerInstalled,
     NotInstalled,
 }
 
@@ -282,9 +284,11 @@ pub fn bundled_jars(dir: &Path) -> Vec<ModJar> {
     jar_files(dir).iter().filter_map(|p| read_mod_jar(p)).filter(|j| j.id == COMPANION_ID).collect()
 }
 
-/// The bundled jar built for this game version, if any.
+/// The bundled jar built for this game version, if any; the newest one if several match.
 pub fn matching_jar<'a>(jars: &'a [ModJar], game_version: &str) -> Option<&'a ModJar> {
-    jars.iter().find(|j| j.minecraft.as_deref().is_some_and(|r| version_matches(r, game_version)))
+    jars.iter()
+        .filter(|j| j.minecraft.as_deref().is_some_and(|r| version_matches(r, game_version)))
+        .max_by(|a, b| compare_versions(&a.version, &b.version))
 }
 
 /// What the app can do for this instance, and the jar it would install.
@@ -298,6 +302,7 @@ pub fn status<'a>(instance: &Instance, jars: &'a [ModJar]) -> (InstanceStatus, O
     let s = match instance.companion.as_deref() {
         None => InstanceStatus::NotInstalled,
         Some(v) if v == jar.version && instance.companion_count == 1 => InstanceStatus::UpToDate,
+        Some(v) if compare_versions(v, &jar.version) == Ordering::Greater => InstanceStatus::NewerInstalled,
         Some(_) => InstanceStatus::UpdateAvailable,
     };
     (s, Some(jar))

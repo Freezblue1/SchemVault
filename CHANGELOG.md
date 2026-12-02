@@ -4,6 +4,14 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-02
+
+### Fixed
+- Instances: if an instance already has a newer companion mod than the one this app includes, it now says "Newer than this app's build" and offers no button, instead of offering to replace it with an older version.
+- In-game browser: after resizing the game window, the list fetches a page that fits instead of running past the bottom or leaving a gap.
+- In-game browser: a long **Load** download no longer holds up searching or opening other schematics while it runs.
+- Instances: if jars from an older app version are ever left next to the new ones, the app installs the newest build.
+
 ## [1.0.0] - 2026-12-01 — Phase 6: CurseForge integration & polish
 
 ### Added

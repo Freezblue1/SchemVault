@@ -343,7 +343,7 @@ export interface Settings {
 }
 
 export type Loader = "fabric" | "quilt" | "forge" | "neoForge" | "vanilla" | "other";
-export type InstanceStatus = "notFabric" | "noBuild" | "upToDate" | "updateAvailable" | "notInstalled";
+export type InstanceStatus = "notFabric" | "noBuild" | "upToDate" | "updateAvailable" | "newerInstalled" | "notInstalled";
 
 export interface Instance {
   name: string;
