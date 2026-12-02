@@ -154,7 +154,7 @@ fn missing_path_is_reported_not_fatal() {
 fn previously_deleted_is_flagged() {
     let env = env();
     let file = fixtures_dir().join("DynastIce Jr.litematic");
-    let (first, _) = run(&env, &[file.clone()]);
+    let (first, _) = run(&env, std::slice::from_ref(&file));
     env.repo.soft_delete(first.imported[0].id).unwrap();
     let (again, _) = run(&env, &[file]);
     assert!(again.imported.is_empty());
