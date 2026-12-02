@@ -13,6 +13,9 @@ The app writes `connection.json` when it starts and removes it when it closes:
 - (macOS: `~/Library/Application Support/com.schematicvault.app/connection.json`; Linux:
   `~/.config/com.schematicvault.app/connection.json`)
 
+The API can be turned off in the app's Settings ("Let the companion mod connect to this app"). Turning it off
+stops the server and removes the file; turning it on again starts a new server with a new port and token.
+
 ```json
 {
   "apiVersion": 1,

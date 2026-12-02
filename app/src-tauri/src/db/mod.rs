@@ -43,6 +43,8 @@ pub enum DbError {
     Invalid(String),
     #[error("not found")]
     NotFound,
+    #[error("file error: {0}")]
+    Io(#[from] std::io::Error),
 }
 
 pub type Result<T> = std::result::Result<T, DbError>;
@@ -71,12 +73,66 @@ impl Db {
         Self::init(Connection::open_in_memory()?)
     }
 
-    fn init(mut conn: Connection) -> Result<Db> {
+    fn init(conn: Connection) -> Result<Db> {
+        Ok(Db { conn: Arc::new(Mutex::new(Self::prepare(conn)?)) })
+    }
+
+    /// Settings, migrations (an older database is brought up to date) and the search index.
+    fn prepare(mut conn: Connection) -> Result<Connection> {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         migrations().to_latest(&mut conn)?;
         search::backfill(&conn)?;
-        Ok(Db { conn: Arc::new(Mutex::new(conn)) })
+        Ok(conn)
+    }
+
+    /// Writes a consistent copy of the whole database to `path` (which must not exist yet).
+    pub fn snapshot_to(&self, path: &Path) -> Result<()> {
+        let target = path.to_str().ok_or_else(|| DbError::Invalid("the backup path isn't valid text".into()))?;
+        self.conn().execute("VACUUM INTO ?1", [target])?;
+        Ok(())
+    }
+
+    /// Schematics in the library (not deleted).
+    pub fn schematic_count(&self) -> Result<u64> {
+        let n: i64 =
+            self.conn().query_row("SELECT COUNT(*) FROM schematics WHERE deleted_at IS NULL", [], |r| r.get(0))?;
+        Ok(n as u64)
+    }
+
+    /// Closes the database file, runs `swap` (which may move database files around), and opens the file
+    /// at `path`. Everyone sharing this handle waits meanwhile and then sees the new database.
+    ///
+    /// If `swap` or opening fails, `undo` runs and `path` is opened again, so the handle is back on the
+    /// original files; the first error is returned. (If even that fails, the handle is left on an empty
+    /// in-memory database so the app keeps running.)
+    pub fn swap_files(
+        &self,
+        path: &Path,
+        swap: impl FnOnce() -> std::io::Result<()>,
+        undo: impl FnOnce(),
+    ) -> Result<()> {
+        let mut guard = self.conn();
+        // Windows can't move an open database file, so close it first.
+        let old = std::mem::replace(&mut *guard, Connection::open_in_memory()?);
+        if let Err((_, e)) = old.close() {
+            *guard = Self::prepare(Connection::open(path)?)?;
+            return Err(e.into());
+        }
+        let attempt = swap().map_err(DbError::from).and_then(|_| Self::prepare(Connection::open(path)?));
+        match attempt {
+            Ok(conn) => {
+                *guard = conn;
+                Ok(())
+            }
+            Err(e) => {
+                undo();
+                if let Ok(conn) = Connection::open(path).map_err(DbError::from).and_then(Self::prepare) {
+                    *guard = conn;
+                }
+                Err(e)
+            }
+        }
     }
 
     pub(crate) fn conn(&self) -> MutexGuard<'_, Connection> {

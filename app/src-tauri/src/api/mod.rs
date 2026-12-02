@@ -21,7 +21,7 @@ use uuid::Uuid;
 
 pub use connection::{ConnectionInfo, CONNECTION_FILE};
 pub use error::{ApiError, ApiResult};
-pub use server::{new_token, start, ApiHandle};
+pub use server::{new_token, start, ApiControl, ApiHandle};
 
 use crate::db::{
     Category, CategoryRepository, Field, FieldRepository, FilterDefinition, SavedFilter, SavedFilterRepository,

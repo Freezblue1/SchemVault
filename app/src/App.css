@@ -61,14 +61,16 @@ button { font: inherit; color: inherit; }
 
 /* Top bar */
 .topbar {
-  display: flex; align-items: center; gap: 1rem;
+  display: flex; align-items: center; gap: 0.75rem;
   padding: 0.75rem 1.25rem;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
 .topbar h1 { font-size: var(--step-1); font-weight: 700; letter-spacing: -0.01em; }
 .topbar .count { color: var(--muted); font-size: var(--step--1); }
-.topbar .actions { margin-left: auto; display: flex; gap: 0.5rem; }
+.topbar .actions { margin-left: auto; display: flex; gap: 0.5rem; flex-shrink: 0; }
+/* Labels stay on one line; the search box gives up the space instead. */
+.topbar h1, .topbar button, .topbar .count { white-space: nowrap; }
 
 .topbar button, .import-report button {
   padding: 0.4rem 0.9rem;
@@ -195,7 +197,9 @@ main.with-filters.with-detail { grid-template-columns: 250px 1fr minmax(320px, 3
 
 /* Phase 2: search, favorites */
 .topbar .search {
-  flex: 0 1 26rem;
+  flex: 1 1 26rem;
+  max-width: 26rem;
+  min-width: 9rem;
   padding: 0.4rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -529,3 +533,42 @@ button.danger { background: var(--redstone); border-color: var(--redstone); colo
 /* The categories column is narrow: let its add form wrap instead of overflowing. */
 .manage-categories .add-row { flex-wrap: wrap; }
 .manage-categories .add-row input { flex: 1 1 8rem; min-width: 0; }
+
+/* CurseForge instances */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.error-text { margin: 0; color: var(--redstone); }
+.manage-head .head-right { margin-left: auto; }
+.instances { flex: 1; min-height: 0; overflow: auto; padding: 1.25rem 1.5rem; display: grid; align-content: start; gap: 0.9rem; }
+.instances-folder { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; }
+.instances-folder .link-button { margin: 0; }
+.instances .empty { padding: 2rem 0; text-align: left; }
+.instances-table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.instances-table th, .instances-table td { padding: 0.65rem 0.8rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.instances-table thead th { font-size: var(--step--1); color: var(--muted); font-weight: 400; }
+.instances-table tbody th { font-weight: 700; }
+.instances-table tbody tr:last-child > * { border-bottom: 0; }
+.instance-warning { display: block; margin-top: 0.25rem; font-weight: 400; font-size: var(--step--1); color: var(--redstone); max-width: 28rem; }
+.instance-status { white-space: nowrap; }
+.status-upToDate { color: var(--copper); font-weight: 700; }
+.status-updateAvailable, .status-notInstalled { font-weight: 700; }
+.status-notFabric, .status-noBuild { color: var(--muted); }
+.instances-table .row-actions { display: flex; gap: 0.4rem; justify-content: flex-end; white-space: nowrap; }
+.instances-table button { padding: 0.35rem 0.8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; }
+.instances-table button:hover:not(:disabled) { border-color: var(--copper); }
+.instances-table button.primary { background: var(--copper); border-color: var(--copper); color: var(--copper-ink); }
+
+/* Settings */
+.settings { flex: 1; min-height: 0; overflow: auto; padding: 1.25rem 1.5rem 2rem; display: grid; align-content: start; gap: 1rem; max-width: 46rem; }
+.settings-section { display: grid; gap: 0.5rem; padding: 1rem 1.1rem; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.settings-section h3 { font-size: var(--step-0); font-weight: 700; }
+.settings-value { font-variant-numeric: tabular-nums; }
+.settings-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.settings-section button:not(.link-button) { padding: 0.35rem 0.8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; }
+.settings-section button:not(.link-button):hover:not(:disabled) { border-color: var(--copper); }
+.settings-section button.danger { background: var(--redstone); border-color: var(--redstone); color: #fff; }
+.settings-section .confirm-box { margin-top: 0.25rem; }
+.api-on { color: var(--copper); font-weight: 700; }
+.settings-about { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 1rem; margin: 0; }
+.settings-about dt { color: var(--muted); }
+.settings-about dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.6rem; }
+.settings-about .link-button { margin: 0; }

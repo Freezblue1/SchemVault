@@ -28,6 +28,8 @@ import { ImportReport } from "./components/ImportReport";
 import { FilterPanel } from "./components/FilterPanel";
 import { SavedFilters } from "./components/SavedFilters";
 import { ManageScreen } from "./components/ManageScreen";
+import { InstancesScreen } from "./components/InstancesScreen";
+import { SettingsScreen } from "./components/SettingsScreen";
 
 export default function App() {
   const queryClient = useQueryClient();
@@ -42,6 +44,7 @@ export default function App() {
   const [showFilters, setShowFilters] = useState(true);
   const { data: categories = [], isSuccess: categoriesLoaded } = useQuery({ queryKey: ["categories"], queryFn: listCategories });
   const [managing, setManaging] = useState(false);
+  const [screen, setScreen] = useState<"library" | "instances" | "settings">("library");
   const [notice, setNotice] = useState<string | null>(null);
   const fieldCategory = filter.category && filter.category !== "none" ? filter.category : null;
   const { data: fields = [] } = useQuery({ queryKey: ["fields", fieldCategory], queryFn: () => listFields(fieldCategory) });
@@ -177,6 +180,31 @@ export default function App() {
     setFilter({ ...emptyFilter(), ids });
   }
 
+  if (screen === "instances") {
+    return (
+      <div className="app">
+        <InstancesScreen onClose={() => setScreen("library")} onOpenSettings={() => setScreen("settings")} />
+      </div>
+    );
+  }
+
+  if (screen === "settings") {
+    return (
+      <div className="app">
+        <SettingsScreen
+          onClose={() => setScreen("library")}
+          onRestored={() => {
+            // Everything shown came from the old library.
+            select(null);
+            setSearchText("");
+            setFilter(emptyFilter());
+            void queryClient.invalidateQueries();
+          }}
+        />
+      </div>
+    );
+  }
+
   if (managing) {
     return (
       <div className="app">
@@ -218,6 +246,12 @@ export default function App() {
           {items.length ? `${items.length.toLocaleString()} ${filtering ? "shown" : "in library"}` : ""}
         </span>
         <div className="actions">
+          <button type="button" onClick={() => setScreen("instances")}>
+            Instances
+          </button>
+          <button type="button" onClick={() => setScreen("settings")}>
+            Settings
+          </button>
           <button type="button" onClick={() => pick(false)} disabled={importing}>
             Import files
           </button>
