@@ -208,6 +208,9 @@ pub async fn install_mod(app: tauri::AppHandle, instance_path: String) -> CmdRes
         let (status, jar) = instances::status(&instance, &jars);
         let jar = match (status, jar) {
             (InstanceStatus::NotFabric, _) => return Err("The companion mod needs a Fabric instance.".into()),
+            (InstanceStatus::NewerInstalled, _) => {
+                return Err("A newer version of the companion mod is already installed.".into());
+            }
             (_, None) => return Err(format!("There's no build of the companion mod for {}.", instance.game_version)),
             (_, Some(j)) => j.clone(),
         };

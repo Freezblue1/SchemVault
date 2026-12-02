@@ -61,6 +61,7 @@ describe("InstancesScreen", () => {
         inst({ name: "Odd version", path: "C:\\cf\\Instances\\Odd", gameVersion: "1.21.10", status: "noBuild", bundledVersion: null }),
         inst({ name: "Forge pack", path: "C:\\cf\\Instances\\Forge", loader: "forge", status: "notFabric", bundledVersion: null, litematica: null }),
         inst({ name: "No Litematica", path: "C:\\cf\\Instances\\NoLite", litematica: null, malilib: null }),
+        inst({ name: "Ahead", path: "C:\\cf\\Instances\\Ahead", companion: "1.2.0", status: "newerInstalled" }),
       ],
     };
   });
@@ -98,6 +99,13 @@ describe("InstancesScreen", () => {
     renderIt();
     await user.click((await row("Fresh")).getByRole("button", { name: "Install 1.0.0" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The mod couldn't be installed: locked.");
+  });
+
+  it("a newer installed mod is never replaced", async () => {
+    renderIt();
+    const r = await row("Ahead");
+    expect(r.getByText("Newer than this app's build (1.0.0)")).toBeInTheDocument();
+    expect(r.queryByRole("button", { name: /Install|Update/ })).toBeNull();
   });
 
   it("no button for no build or not Fabric", async () => {

@@ -80,6 +80,8 @@ pub enum InstanceStatus {
     NoBuild,
     UpToDate,
     UpdateAvailable,
+    /// A newer companion than the bundled one is installed; the app won't replace it with an older one.
+    NewerInstalled,
     NotInstalled,
 }
 
@@ -298,6 +300,7 @@ pub fn status<'a>(instance: &Instance, jars: &'a [ModJar]) -> (InstanceStatus, O
     let s = match instance.companion.as_deref() {
         None => InstanceStatus::NotInstalled,
         Some(v) if v == jar.version && instance.companion_count == 1 => InstanceStatus::UpToDate,
+        Some(v) if compare_versions(v, &jar.version) == Ordering::Greater => InstanceStatus::NewerInstalled,
         Some(_) => InstanceStatus::UpdateAvailable,
     };
     (s, Some(jar))
