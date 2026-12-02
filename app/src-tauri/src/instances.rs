@@ -284,9 +284,11 @@ pub fn bundled_jars(dir: &Path) -> Vec<ModJar> {
     jar_files(dir).iter().filter_map(|p| read_mod_jar(p)).filter(|j| j.id == COMPANION_ID).collect()
 }
 
-/// The bundled jar built for this game version, if any.
+/// The bundled jar built for this game version, if any; the newest one if several match.
 pub fn matching_jar<'a>(jars: &'a [ModJar], game_version: &str) -> Option<&'a ModJar> {
-    jars.iter().find(|j| j.minecraft.as_deref().is_some_and(|r| version_matches(r, game_version)))
+    jars.iter()
+        .filter(|j| j.minecraft.as_deref().is_some_and(|r| version_matches(r, game_version)))
+        .max_by(|a, b| compare_versions(&a.version, &b.version))
 }
 
 /// What the app can do for this instance, and the jar it would install.

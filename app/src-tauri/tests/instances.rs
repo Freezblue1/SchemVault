@@ -269,3 +269,13 @@ fn newer_installed_jar_is_not_downgraded() {
     // Two copies of the same version still need the cleanup an update does.
     assert_eq!(get("Dup"), InstanceStatus::UpdateAvailable);
 }
+
+/// Leftover jars from an older app version next to the new ones: the newest build wins.
+#[test]
+fn matching_prefers_the_newest_bundled_build() {
+    let tmp = tempfile::tempdir().unwrap();
+    let b = bundled(tmp.path(), "1.0.1");
+    fake_jar(&b.join("schematicvault-1.0.0+26.2.jar"), "schematicvault", "1.0.0", Some("~26.2"));
+    let jars = bundled_jars(&b);
+    assert_eq!(matching_jar(&jars, "26.2").unwrap().version, "1.0.1");
+}

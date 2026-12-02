@@ -159,7 +159,7 @@ pub struct InstancesView {
 
 fn list_instances_blocking(sys: &SystemState) -> CmdResult<InstancesView> {
     let jars = sys.bundled();
-    let bundled_version = jars.first().map(|j| j.version.clone());
+    let bundled_version = jars.iter().map(|j| j.version.clone()).max_by(|a, b| instances::compare_versions(a, b));
     let Some(dir) = sys.instances_dir() else {
         return Ok(InstancesView { dir: None, exists: false, bundled_version, instances: Vec::new() });
     };
