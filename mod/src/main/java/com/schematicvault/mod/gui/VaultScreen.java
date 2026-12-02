@@ -58,6 +58,8 @@ public class VaultScreen extends GuiBase {
     private Models.Page page;
     private int offset;
     private int searchSeq;
+    /** Rows asked for in the last search, to notice when a resize changes how many fit. */
+    private int searchedLimit;
     private long searchDueAt;
 
     private String selectedId;
@@ -90,6 +92,9 @@ public class VaultScreen extends GuiBase {
         if (!started) {
             started = true;
             loadEverything();
+        } else if (Paging.needsNewPage(searchedLimit, rowsPerPage())) {
+            // Resized: fetch a page that fits, starting from the same first row.
+            search();
         }
     }
 
@@ -165,15 +170,15 @@ public class VaultScreen extends GuiBase {
     }
 
     private int rowsPerPage() {
-        return Math.max(3, (this.height - listTop() - 52) / 22);
+        return Paging.rowsPerPage(this.height, this.width);
     }
 
     private int listTop() {
-        return narrow() ? 80 : 56;
+        return Paging.listTop(this.width);
     }
 
     private boolean narrow() {
-        return this.width < 560;
+        return this.width < Paging.NARROW_WIDTH;
     }
 
     private void search() {
@@ -191,6 +196,7 @@ public class VaultScreen extends GuiBase {
             p.compatibleWith = gameVersion;
         }
         p.limit = rowsPerPage();
+        searchedLimit = p.limit;
         p.offset = offset;
         int seq = ++searchSeq;
         background(() -> api.search(p), result -> {
