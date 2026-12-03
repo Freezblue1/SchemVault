@@ -1,4 +1,5 @@
-/** Concrete colors of the 16 built-in schemes, for swatches. Keyed by `builtin:<color>` without the prefix. */
+/** Colors of the built-in schemes, for swatches: the 16 concretes, then cobblestone for "Dirt cheap".
+ *  Keyed by `builtin:<name>` without the prefix. */
 export const SWATCH: Record<string, string> = {
   white: "#cfd5d6",
   orange: "#e06101",
@@ -16,6 +17,7 @@ export const SWATCH: Record<string, string> = {
   green: "#495b24",
   red: "#8e2121",
   black: "#080a0f",
+  cobblestone: "#7f7f7f",
 };
 
 export const swatchOf = (key: string) => SWATCH[key.replace(/^builtin:/, "")];

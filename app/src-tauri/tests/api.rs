@@ -274,10 +274,11 @@ async fn schemes_listed_builtins_first() {
     let key = barrels(&h);
     let j = h.get("/api/v1/schemes").await.json();
     let keys: Vec<&str> = j.as_array().unwrap().iter().map(|s| s["key"].as_str().unwrap()).collect();
-    assert_eq!(keys.len(), 17);
+    assert_eq!(keys.len(), 18);
     assert_eq!(keys[0], "builtin:white");
-    assert_eq!(keys[16], key);
-    assert_eq!(j[16]["lines"][0]["target"], "barrel");
+    assert_eq!(keys[16], "builtin:cobblestone");
+    assert_eq!(keys[17], key);
+    assert_eq!(j[17]["lines"][0]["target"], "barrel");
 }
 
 #[tokio::test]

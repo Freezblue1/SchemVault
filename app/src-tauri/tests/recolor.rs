@@ -265,7 +265,8 @@ const COLORS: [&str; 16] = [
 #[test]
 fn sixteen_builtins_with_expected_lines() {
     let all = builtin_schemes();
-    assert_eq!(all.iter().map(|s| s.key.as_str()).collect::<Vec<_>>(), COLORS.map(|c| format!("builtin:{c}")));
+    assert_eq!(all[..16].iter().map(|s| s.key.as_str()).collect::<Vec<_>>(), COLORS.map(|c| format!("builtin:{c}")));
+    assert_eq!(all.len(), 17);
     assert_eq!(all[3].name, "Light blue");
     assert!(all.iter().all(|s| s.builtin));
     assert_eq!(SOURCE_PALETTE, ["glass", "glass_pane", "smooth_stone", "smooth_stone_slab", "stone_brick_stairs", "stone_brick_wall"]);
@@ -398,6 +399,51 @@ fn red_on_1_21_keeps_slabs_stairs_walls() {
     }
     let kept: Vec<&str> = p.changes.iter().filter(|c| matches!(c.outcome, LineOutcome::KeptMissing { .. })).map(|c| c.source.as_str()).collect();
     assert_eq!(kept, ["smooth_stone_slab", "stone_brick_stairs"]);
+}
+
+#[test]
+fn dirt_cheap_builtin_uses_only_cobblestone() {
+    let all = builtin_schemes();
+    let cheap = all.last().unwrap();
+    assert_eq!((cheap.key.as_str(), cheap.name.as_str(), cheap.builtin), ("builtin:cobblestone", "Dirt cheap", true));
+    assert_eq!(
+        cheap.lines,
+        vec![
+            line("smooth_stone", "cobblestone", None),
+            line("smooth_stone_slab", "cobblestone_slab", None),
+            line("stone_brick_stairs", "cobblestone_stairs", None),
+            line("stone_brick_wall", "cobblestone_wall", None),
+        ]
+    );
+    assert_eq!(builtin("builtin:cobblestone").as_ref(), Some(cheap));
+}
+
+fn check_dirt_cheap(data_version: i32) {
+    let (palette, lit) = test_farm(data_version);
+    let (out, p) = apply(&lit, &builtin("builtin:cobblestone").unwrap(), &[]).unwrap();
+    let back = Litematic::from_bytes(&out.to_bytes().unwrap()).unwrap();
+    let got = &states(&back)["farm"];
+    for (before, after) in palette.iter().zip(got) {
+        let renamed = |name: &str| BlockState { name: format!("minecraft:{name}"), properties: before.properties.clone() };
+        let expected = match before.name.trim_start_matches("minecraft:") {
+            "smooth_stone" => renamed("cobblestone"),
+            "smooth_stone_slab" => renamed("cobblestone_slab"),
+            "stone_brick_stairs" => renamed("cobblestone_stairs"),
+            "stone_brick_wall" => renamed("cobblestone_wall"),
+            // Glass and panes stay: they're cheap already, and farms rely on them for spawning and light.
+            _ => before.clone(),
+        };
+        assert_eq!(after, &expected, "{data_version}: from {before:?}");
+    }
+    assert!(p.changes.iter().all(|c| !matches!(c.outcome, LineOutcome::KeptMissing { .. } | LineOutcome::Fallback { .. })));
+    assert!(p.changes.iter().all(|c| c.warnings.is_empty()), "{:?}", p.changes);
+}
+
+#[test]
+fn dirt_cheap_on_test_farm_every_version() {
+    check_dirt_cheap(2730); // 1.17.1
+    check_dirt_cheap(V1_21);
+    check_dirt_cheap(5023); // 26.3
 }
 
 // ---- farm-relevant warnings ----
