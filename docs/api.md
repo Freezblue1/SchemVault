@@ -199,7 +199,8 @@ GET /api/v1/schematics/{id}/preview.png
 
 ### Color schemes
 
-The 16 built-in colors (keys `builtin:white` … `builtin:black`), then the player's own schemes
+The 16 built-in colors (keys `builtin:white` … `builtin:black`), then "Dirt cheap" (`builtin:cobblestone`,
+which turns the stone blocks into cobblestone and leaves glass alone), then the player's own schemes
 (keys are ids).
 
 ```http

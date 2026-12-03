@@ -1,5 +1,5 @@
-//! The 16 built-in color schemes. They live in code so they can't be edited away and improve
-//! with app updates; "Duplicate" makes an editable copy.
+//! The built-in schemes: the 16 dye colors, then "Dirt cheap" (cobblestone). They live in code so they
+//! can't be edited away and improve with app updates; "Duplicate" makes an editable copy.
 
 use super::{Scheme, SchemeLine};
 
@@ -48,11 +48,33 @@ fn scheme(color: &str, name: &str) -> Scheme {
     Scheme { key: format!("builtin:{color}"), name: name.into(), builtin: true, lines }
 }
 
+/// "Dirt cheap": the stone blocks become their cobblestone versions, which exist in every supported
+/// version and have the same blast resistance. Glass stays: it's cheap already, and farms use it
+/// because mobs can't spawn on it and light passes through.
+fn dirt_cheap() -> Scheme {
+    Scheme {
+        key: "builtin:cobblestone".into(),
+        name: "Dirt cheap".into(),
+        builtin: true,
+        lines: vec![
+            line("smooth_stone", "cobblestone".into(), None),
+            line("smooth_stone_slab", "cobblestone_slab".into(), None),
+            line("stone_brick_stairs", "cobblestone_stairs".into(), None),
+            line("stone_brick_wall", "cobblestone_wall".into(), None),
+        ],
+    }
+}
+
 pub fn builtin_schemes() -> Vec<Scheme> {
-    COLORS.iter().map(|(c, n)| scheme(c, n)).collect()
+    let mut all: Vec<Scheme> = COLORS.iter().map(|(c, n)| scheme(c, n)).collect();
+    all.push(dirt_cheap());
+    all
 }
 
 pub fn builtin(key: &str) -> Option<Scheme> {
-    let color = key.strip_prefix("builtin:")?;
-    COLORS.iter().find(|(c, _)| *c == color).map(|(c, n)| scheme(c, n))
+    let name = key.strip_prefix("builtin:")?;
+    if name == "cobblestone" {
+        return Some(dirt_cheap());
+    }
+    COLORS.iter().find(|(c, _)| *c == name).map(|(c, n)| scheme(c, n))
 }
