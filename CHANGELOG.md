@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-03
+
 ### Added
 - A **Dirt cheap** built-in scheme, after the 16 colors: smooth stone becomes cobblestone, smooth stone slabs become cobblestone slabs, stone brick stairs become cobblestone stairs and stone brick walls become cobblestone walls, keeping every slab type, stair shape and wall connection. Glass and glass panes stay as they are, since farms rely on them for spawning and light. It works the same in every Minecraft version, with no warnings: cobblestone is as blast-resistant as smooth stone.
 
