@@ -57,7 +57,10 @@ fn examples(md: &str) -> Vec<(String, String, Option<String>)> {
 }
 
 fn fill(h: &Harness, s: &str) -> String {
+    use schematic_vault_lib::db::SchematicRepository;
+    let part = h.state.repo.parts(h.id_of("Iron")).unwrap()[0].id;
     s.replace("{id}", &h.id_of("Iron").to_string())
+        .replace("{part}", &part.to_string())
         .replace("{scheme}", "builtin:gray")
         .replace("{category}", &h.farm_category.to_string())
         .replace("{savedFilter}", &h.saved_filter.to_string())

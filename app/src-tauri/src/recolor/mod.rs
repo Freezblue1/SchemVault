@@ -145,6 +145,13 @@ pub enum SaveError {
     Part { part: String, source: Box<SaveError> },
 }
 
+/// "Gold Farm - Nether.litematic": a part of a multi-part farm, as imported.
+pub fn part_original_name(farm: &str, part: &str) -> String {
+    let farm = file_safe(farm);
+    let farm = if farm.is_empty() { "Schematic".to_string() } else { farm };
+    format!("{farm} - {}.litematic", file_safe(part))
+}
+
 /// "Gold Farm - Nether (Gray).litematic", for one part of a multi-part farm.
 pub fn part_file_name(farm: &str, part: &str, scheme_name: &str) -> String {
     let farm = file_safe(farm);
