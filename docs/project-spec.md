@@ -139,6 +139,7 @@ Recolored schematic saved as a new file, with the scheme name in its filename; t
 
 ## Decisions made after the brief
 
+- 2026-12-04: A farm can hold several parts (one file each, e.g. per dimension) as one library entry. Name, category, tags, fields, notes and kept blocks belong to the farm; Join merges an existing entry in as parts and drops its own values. See the multi-part farms design.
 - 2026-12-03: One material scheme was added after all, at the user's request: "Dirt cheap" (cobblestone versions of the stone blocks; glass is kept because farms rely on it for spawning and light).
 - 2026-12-01: Restoring a backup replaces the whole library; the current one is saved to `backups/before-restore-<time>.zip` first. There is no merging. The app installs the companion mod into CurseForge instances from jars it ships with; it never installs Litematica itself. The installer is per-user and unsigned. See the Phase 6 design.
 - 2026-12-01: The companion mod targets the last release of each line from 1.16 to now (1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.6, 1.21.11, 26.1.2, 26.2, 26.3), built with Stonecutter. Load downloads into `schematics/Vault/` and opens Litematica's own load screen there (no automatic placement). See the Phase 5 design.
