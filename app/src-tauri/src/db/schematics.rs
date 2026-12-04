@@ -90,6 +90,7 @@ pub struct SchematicDetail {
     pub field_values: Vec<FieldValueEntry>,
     /// The farm's parts, in order; materials above are their totals.
     pub parts: Vec<Part>,
+    pub part_count: u32,
 }
 
 /// The editable built-in fields of a schematic.
@@ -269,6 +270,7 @@ impl SchematicRepository for SqliteSchematicRepository {
                         preview_png_base64: None,
                         field_values: Vec::new(),
                         parts: Vec::new(),
+                        part_count: s.part_count,
                     })
                 },
             )

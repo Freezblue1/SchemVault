@@ -101,6 +101,47 @@ pub fn delete_schematic(state: State<'_, AppState>, id: String) -> CmdResult<()>
     state.repo.soft_delete(self::id(&id)?).map_err(err)
 }
 
+// ---- Parts ----
+
+fn detail_of(state: &AppState, id: Uuid) -> CmdResult<SchematicDetail> {
+    state.repo.get(id).map_err(err)?.ok_or_else(|| "This schematic is no longer in the library.".to_string())
+}
+
+#[tauri::command]
+pub async fn add_part(state: State<'_, AppState>, schematic_id: String, path: String) -> CmdResult<SchematicDetail> {
+    let sid = id(&schematic_id)?;
+    let repo = state.repo.clone();
+    let store = state.store.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        import::add_part_from_file(std::path::Path::new(&path), sid, &repo, &store)
+    })
+    .await
+    .map_err(err)??;
+    detail_of(&state, sid)
+}
+
+#[tauri::command]
+pub fn join_schematics(state: State<'_, AppState>, target_id: String, other_id: String) -> CmdResult<SchematicDetail> {
+    let target = id(&target_id)?;
+    state.repo.join(target, id(&other_id)?).map_err(err)?;
+    detail_of(&state, target)
+}
+
+#[tauri::command]
+pub fn rename_part(state: State<'_, AppState>, part_id: String, name: String) -> CmdResult<()> {
+    state.repo.rename_part(id(&part_id)?, &name).map_err(err)
+}
+
+#[tauri::command]
+pub fn remove_part(state: State<'_, AppState>, part_id: String) -> CmdResult<()> {
+    state.repo.remove_part(id(&part_id)?).map_err(err)
+}
+
+#[tauri::command]
+pub fn split_part(state: State<'_, AppState>, part_id: String) -> CmdResult<String> {
+    state.repo.split_part(id(&part_id)?).map(|u| u.to_string()).map_err(err)
+}
+
 // ---- Categories ----
 
 #[tauri::command]

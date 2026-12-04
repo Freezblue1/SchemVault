@@ -13,7 +13,7 @@ const emptyBuiltins = { favorite: null, sizeX: { min: null, max: null }, sizeY: 
 const staleFilter: FilterDefinition = { category: "deleted-category", search: "", compatibleWith: null, builtins: emptyBuiltins, conditions: [] };
 
 const querySchematics = vi.fn(async (_f: FilterDefinition, _s?: Sort, _include?: string[]) => ({
-  items: [{ id: "a", name: "Iron Farm", author: "", mcVersion: "1.21", size: [1, 2, 3], blockCount: 1, hasPreview: false, createdAt: "2026-11-28T00:00:00Z", categoryId: "farm", categoryName: "Farm", favorite: false, fieldValues: [] }],
+  items: [{ id: "a", name: "Iron Farm", author: "", mcVersion: "1.21", size: [1, 2, 3], blockCount: 1, hasPreview: false, partCount: 1, createdAt: "2026-11-28T00:00:00Z", categoryId: "farm", categoryName: "Farm", favorite: false, fieldValues: [] }],
   droppedConditions: [],
 }));
 const lastQuery = () => querySchematics.mock.calls[querySchematics.mock.calls.length - 1];
@@ -34,7 +34,7 @@ vi.mock("./api/vault", () => ({
   onImportProgress: vi.fn(async () => () => {}),
   importPaths: vi.fn(),
   getSchematic: vi.fn(async (id: string) => ({
-    id, name: "New farm", author: "", mcVersion: "1.21", size: [1, 2, 3], blockCount: 1, hasPreview: false,
+    id, name: "New farm", author: "", mcVersion: "1.21", size: [1, 2, 3], blockCount: 1, hasPreview: false, partCount: 1,
     createdAt: "2026-11-28T00:00:00Z", categoryId: null, categoryName: null, favorite: false,
     updatedAt: "2026-11-28T00:00:00Z", description: "", notes: "", sourceUrl: "", litematicVersion: 7,
     mcDataVersion: 3953, regionCount: 1, originalFilename: "new.litematic", fileCreatedAt: null, fileModifiedAt: null,

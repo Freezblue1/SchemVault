@@ -47,7 +47,7 @@ const detail: SchematicDetail = {
   mcVersion: "1.21",
   size: [10, 20, 30],
   blockCount: 100,
-  hasPreview: false,
+  hasPreview: false, partCount: 1,
   createdAt: "2026-11-28T00:00:00.000Z",
   categoryId: "farm",
   categoryName: "Farm",
@@ -65,6 +65,7 @@ const detail: SchematicDetail = {
   sha256: "x",
   materials: [],
   previewPngBase64: null,
+  parts: [{ id: "p1", name: "Iron Farm", sortOrder: 0, mcVersion: "1.21", mcDataVersion: 3953, size: [10, 20, 30], blockCount: 100, regionCount: 1, originalFilename: "iron.litematic" }],
   fieldValues: [
     { fieldId: "f-diff", value: { kind: "number", value: 3 } },
     { fieldId: "f-rules", value: { kind: "tags", value: ["r1"] } },
