@@ -212,7 +212,8 @@ pub fn save_parts_to(
     let mut plans = Vec::new();
     let mut files = Vec::new();
     for (part, bytes) in parts {
-        let dest = dir.join(part_file_name(farm, part, &scheme.name));
+        // The folder as given: canonical paths carry Windows' long-path prefix.
+        let dest = folder.join(part_file_name(farm, part, &scheme.name));
         let plan = save_to(bytes, scheme, protected, &dest, library_dir)
             .map_err(|e| SaveError::Part { part: part.clone(), source: Box::new(e) })?;
         plans.push(plan);

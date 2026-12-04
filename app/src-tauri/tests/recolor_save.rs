@@ -105,6 +105,8 @@ fn save_parts_writes_one_file_per_part() {
     let (plan, files) = save_parts_to(&parts, "Gold Farm", &builtin("builtin:gray").unwrap(), &[], out.path(), &library).unwrap();
     let names: Vec<String> = files.iter().map(|f| f.file_name().unwrap().to_string_lossy().into_owned()).collect();
     assert_eq!(names, ["Gold Farm - Overworld (Gray).litematic", "Gold Farm - Nether_ top (Gray).litematic"]);
+    // Paths are inside the folder as given (no Windows long-path prefix).
+    assert!(files.iter().all(|f| f.parent() == Some(out.path())), "{files:?}");
     assert_eq!(plan.after.get("minecraft:gray_concrete"), Some(&4));
     for f in &files {
         let back = Litematic::from_bytes(&std::fs::read(f).unwrap()).unwrap();
