@@ -399,7 +399,8 @@ pub(crate) fn run(conn: &Connection, f: &FilterDefinition, sort: &Sort, include_
     let dir = if sort.desc { "DESC" } else { "ASC" };
     let query = format!(
         "SELECT s.id, s.name, s.author, s.mc_version, s.size_x, s.size_y, s.size_z, s.block_count,
-                s.has_preview, s.created_at, s.category_id, c.name, s.favorite, {sort_expr} AS sort_value
+                s.has_preview, s.created_at, s.category_id, c.name, s.favorite, {sort_expr} AS sort_value,
+                (SELECT COUNT(*) FROM schematic_parts sp WHERE sp.schematic_id = s.id AND sp.deleted_at IS NULL)
          FROM schematics s
          LEFT JOIN categories c ON c.id = s.category_id AND c.deleted_at IS NULL
          LEFT JOIN search_text st ON st.schematic_id = s.id
@@ -427,6 +428,7 @@ pub(crate) fn run(conn: &Connection, f: &FilterDefinition, sort: &Sort, include_
                     category_name: r.get(11)?,
                     favorite: r.get(12)?,
                     field_values: Vec::new(),
+                    part_count: r.get(14)?,
                 },
             ))
         })?
