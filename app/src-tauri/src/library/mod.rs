@@ -26,6 +26,30 @@ pub fn read_original(
     Ok(fs::read(store.root().join(rel))?)
 }
 
+/// One part's stored file (the first part when `part` is `None`).
+pub fn read_part(
+    store: &FileStore,
+    repo: &impl crate::db::SchematicRepository,
+    id: uuid::Uuid,
+    part: Option<uuid::Uuid>,
+) -> Result<(crate::db::Part, Vec<u8>), ReadOriginalError> {
+    let (p, rel) = repo.part_stored_path(id, part)?.ok_or(ReadOriginalError::NotFound)?;
+    Ok((p, fs::read(store.root().join(rel))?))
+}
+
+/// Every part's stored file, in order, with the part's name.
+pub fn read_parts(
+    store: &FileStore,
+    repo: &impl crate::db::SchematicRepository,
+    id: uuid::Uuid,
+) -> Result<Vec<(String, Vec<u8>)>, ReadOriginalError> {
+    let parts = repo.parts(id)?;
+    if parts.is_empty() {
+        return Err(ReadOriginalError::NotFound);
+    }
+    parts.into_iter().map(|p| Ok((p.name.clone(), read_part(store, repo, id, Some(p.id))?.1))).collect()
+}
+
 pub fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }

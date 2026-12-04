@@ -149,6 +149,7 @@ pub fn run() {
             commands::set_protected_blocks,
             commands::plan_recolor,
             commands::save_recolor,
+            commands::save_recolor_parts,
             commands::search_blocks,
             commands::unknown_blocks,
             system::get_settings,

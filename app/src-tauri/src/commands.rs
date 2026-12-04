@@ -337,13 +337,45 @@ fn original_bytes(state: &AppState, schematic: Uuid) -> CmdResult<Vec<u8>> {
     crate::library::read_original(&state.store, &state.repo, schematic).map_err(err)
 }
 
+/// The plan for every part of the farm, merged.
 #[tauri::command]
 pub async fn plan_recolor(state: State<'_, AppState>, schematic_id: String, scheme_key: String) -> CmdResult<RecolorPlan> {
     let sid = id(&schematic_id)?;
     let scheme = scheme_for(&state, &scheme_key)?;
     let protected = state.protected.list(sid).map_err(err)?;
-    let lit = Litematic::from_bytes(&original_bytes(&state, sid)?).map_err(err)?;
-    recolor::plan(&lit, &scheme, &protected).map_err(err)
+    let parts = crate::library::read_parts(&state.store, &state.repo, sid).map_err(err)?;
+    let mut plans = Vec::new();
+    for (_, bytes) in parts {
+        let lit = Litematic::from_bytes(&bytes).map_err(err)?;
+        plans.push(recolor::plan(&lit, &scheme, &protected).map_err(err)?);
+    }
+    Ok(recolor::merge_plans(plans))
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedParts {
+    pub plan: RecolorPlan,
+    pub files: Vec<String>,
+}
+
+/// Recolors every part of a multi-part farm into `folder`, one file per part.
+#[tauri::command]
+pub async fn save_recolor_parts(
+    state: State<'_, AppState>,
+    schematic_id: String,
+    scheme_key: String,
+    folder: String,
+) -> CmdResult<SavedParts> {
+    let sid = id(&schematic_id)?;
+    let scheme = scheme_for(&state, &scheme_key)?;
+    let protected = state.protected.list(sid).map_err(err)?;
+    let farm = state.repo.get(sid).map_err(err)?.ok_or("This schematic is no longer in the library.")?.name;
+    let parts = crate::library::read_parts(&state.store, &state.repo, sid).map_err(err)?;
+    let library = state.store.root().join("library");
+    let (plan, files) = recolor::save_parts_to(&parts, &farm, &scheme, &protected, std::path::Path::new(&folder), &library)
+        .map_err(err)?;
+    Ok(SavedParts { plan, files: files.into_iter().map(|f| f.to_string_lossy().into_owned()).collect() })
 }
 
 #[tauri::command]

@@ -346,6 +346,8 @@ export const planRecolor = (schematicId: string, schemeKey: string) =>
   invoke<RecolorPlan>("plan_recolor", { schematicId, schemeKey });
 export const saveRecolor = (schematicId: string, schemeKey: string, path: string) =>
   invoke<RecolorPlan>("save_recolor", { schematicId, schemeKey, path });
+export const saveRecolorParts = (schematicId: string, schemeKey: string, folder: string) =>
+  invoke<{ plan: RecolorPlan; files: string[] }>("save_recolor_parts", { schematicId, schemeKey, folder });
 /** The given block ids that don't exist in the newest supported version. */
 export const unknownBlocks = (ids: string[]) => invoke<string[]>("unknown_blocks", { ids });
 export const searchBlocks = (query: string, limit = 20) => invoke<BlockChoice[]>("search_blocks", { query, limit });

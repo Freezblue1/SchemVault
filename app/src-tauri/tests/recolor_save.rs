@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use fastnbt::{LongArray, Value};
 use schematic_vault_lib::blocks::search;
 use schematic_vault_lib::litematic::{codec, BlockState, Litematic};
-use schematic_vault_lib::recolor::{builtin, save_to, SaveError};
+use schematic_vault_lib::recolor::{builtin, save_parts_to, save_to, SaveError};
 
 fn st(name: &str) -> BlockState {
     BlockState { name: format!("minecraft:{name}"), properties: Default::default() }
@@ -88,4 +88,49 @@ fn download_name_matches_ui_rules() {
     assert_eq!(download_name("72k岩浆机v2", "Light blue"), "72k岩浆机v2 (Light blue).litematic");
     assert_eq!(download_name("Farm.  ", "My/scheme"), "Farm (My_scheme).litematic");
     assert_eq!(download_name("", "Gray"), "Schematic (Gray).litematic");
+}
+
+fn library_dir() -> (tempfile::TempDir, PathBuf) {
+    let data = tempfile::tempdir().unwrap();
+    let library = data.path().join("library");
+    std::fs::create_dir_all(&library).unwrap();
+    (data, library)
+}
+
+#[test]
+fn save_parts_writes_one_file_per_part() {
+    let (_data, library) = library_dir();
+    let out = tempfile::tempdir().unwrap();
+    let parts = vec![("Overworld".to_string(), farm_bytes()), ("Nether: top".to_string(), farm_bytes())];
+    let (plan, files) = save_parts_to(&parts, "Gold Farm", &builtin("builtin:gray").unwrap(), &[], out.path(), &library).unwrap();
+    let names: Vec<String> = files.iter().map(|f| f.file_name().unwrap().to_string_lossy().into_owned()).collect();
+    assert_eq!(names, ["Gold Farm - Overworld (Gray).litematic", "Gold Farm - Nether_ top (Gray).litematic"]);
+    assert_eq!(plan.after.get("minecraft:gray_concrete"), Some(&4));
+    for f in &files {
+        let back = Litematic::from_bytes(&std::fs::read(f).unwrap()).unwrap();
+        assert!(back.regions().unwrap()[0].palette.iter().any(|s| s.name == "minecraft:gray_concrete"));
+    }
+    assert_eq!(std::fs::read_dir(out.path()).unwrap().count(), 2);
+}
+
+#[test]
+fn save_parts_refuses_the_library() {
+    let (_data, library) = library_dir();
+    let parts = vec![("Overworld".to_string(), farm_bytes()), ("Nether".to_string(), farm_bytes())];
+    let gray = builtin("builtin:gray").unwrap();
+    assert!(matches!(save_parts_to(&parts, "Gold Farm", &gray, &[], &library, &library), Err(SaveError::InsideLibrary)));
+    assert_eq!(std::fs::read_dir(&library).unwrap().count(), 0);
+}
+
+#[test]
+fn save_parts_names_the_part_that_failed() {
+    let (_data, library) = library_dir();
+    let out = tempfile::tempdir().unwrap();
+    let parts = vec![("Overworld".to_string(), farm_bytes()), ("Nether".to_string(), b"broken".to_vec())];
+    match save_parts_to(&parts, "Gold Farm", &builtin("builtin:gray").unwrap(), &[], out.path(), &library) {
+        Err(SaveError::Part { part, .. }) => assert_eq!(part, "Nether"),
+        other => panic!("expected a part error, got {:?}", other.map(|(_, f)| f)),
+    }
+    // The part already written stays.
+    assert!(out.path().join("Gold Farm - Overworld (Gray).litematic").exists());
 }
