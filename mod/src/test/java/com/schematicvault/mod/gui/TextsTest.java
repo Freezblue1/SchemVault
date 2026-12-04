@@ -82,4 +82,25 @@ class TextsTest {
         assertEquals("abc", Texts.ellipsize("abc", 10, s -> s.length()));
         assertEquals("abcdefg...", Texts.ellipsize("abcdefghijklmnop", 10, s -> s.length()));
     }
+
+    private static Models.Part part(String name) {
+        Models.Part p = new Models.Part();
+        p.name = name;
+        return p;
+    }
+
+    @Test
+    void parts_line() {
+        Models.SchematicDetail d = new Models.SchematicDetail();
+        d.parts = Arrays.asList(part("Overworld"), part("Nether"));
+        assertEquals("2 parts: Overworld, Nether", Texts.partsLine(d));
+        d.parts = Arrays.asList(part("Gold Farm"));
+        assertEquals("", Texts.partsLine(d));
+    }
+
+    @Test
+    void farm_folder_is_file_safe() {
+        assertEquals("Gold Farm_ v2", Texts.farmFolder("Gold Farm: v2"));
+        assertEquals("Schematic", Texts.farmFolder("  "));
+    }
 }

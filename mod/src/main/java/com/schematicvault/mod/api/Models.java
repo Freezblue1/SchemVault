@@ -79,6 +79,15 @@ public final class Models {
         public JsonObject value;
     }
 
+    /** One file of a farm that has several (for example one per dimension). */
+    public static final class Part {
+        public String id;
+        public String name;
+        public String mcVersion;
+        public int[] size = new int[3];
+        public long blockCount;
+    }
+
     public static final class SchematicDetail {
         public String id;
         public String name;
@@ -96,6 +105,8 @@ public final class Models {
         public boolean favorite;
         public List<Material> materials = new ArrayList<>();
         public List<FieldValueEntry> fieldValues = new ArrayList<>();
+        /** The farm's parts (one file each); one for most farms. */
+        public List<Part> parts = new ArrayList<>();
         /** A path under the API's server, or null. */
         public String previewUrl;
     }
