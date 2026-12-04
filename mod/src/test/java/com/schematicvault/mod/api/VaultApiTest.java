@@ -24,6 +24,8 @@ class VaultApiTest {
     final AtomicReference<String> token = new AtomicReference<>("t1");
     /** The last query string the fake server saw on /schematics. */
     final AtomicReference<String> lastQuery = new AtomicReference<>();
+    /** The last query string the fake server saw on a file download. */
+    final AtomicReference<String> fileQuery = new AtomicReference<>();
     int port;
 
     @BeforeEach
@@ -60,7 +62,13 @@ class VaultApiTest {
                         + "\"size\":[9,8,7],\"blockCount\":42,\"hasPreview\":false,\"categoryId\":null,\"categoryName\":null,"
                         + "\"favorite\":true,\"fieldValues\":[]}],\"total\":7,\"limit\":1,\"offset\":2}");
                 return;
+            case "/api/v1/schematics/two":
+                send(ex, 200, "{\"id\":\"two\",\"name\":\"Gold Farm\",\"mcVersion\":\"26.2\",\"size\":[1,2,3],"
+                        + "\"parts\":[{\"id\":\"p1\",\"name\":\"Overworld\",\"mcVersion\":\"26.2\",\"size\":[10,20,30],\"blockCount\":5},"
+                        + "{\"id\":\"p2\",\"name\":\"Nether\",\"mcVersion\":\"26.2\",\"size\":[4,5,6],\"blockCount\":7}],\"partCount\":2}");
+                return;
             case "/api/v1/schematics/a1/file":
+                fileQuery.set(query);
                 ex.getResponseHeaders().add("Content-Disposition",
                         "attachment; filename=\"72k___v2 (Gray).litematic\"; filename*=UTF-8''72k%E5%B2%A9%E6%B5%86%E6%9C%BAv2%20%28Gray%29%2Elitematic");
                 sendBytes(ex, 200, new byte[] {1, 2, 3});
@@ -258,5 +266,26 @@ class VaultApiTest {
         VaultApi api = api(writeConnection("t1", ownPid()));
         ApiException e = assertThrows(ApiException.class, () -> api.getJson("/slow", Collections.emptyMap(), Object.class));
         assertEquals("timeout", e.code);
+    }
+
+    @Test
+    void parts_are_parsed() throws Exception {
+        VaultApi api = api(writeConnection("t1", ownPid()));
+        Models.SchematicDetail d = api.schematic("two");
+        assertEquals(2, d.parts.size());
+        assertEquals("p2", d.parts.get(1).id);
+        assertEquals("Nether", d.parts.get(1).name);
+        assertArrayEquals(new int[] {4, 5, 6}, d.parts.get(1).size);
+        assertEquals(7, d.parts.get(1).blockCount);
+    }
+
+    @Test
+    void download_passes_the_part() throws Exception {
+        VaultApi api = api(writeConnection("t1", ownPid()));
+        api.download("a1", "builtin:gray", "p2", dir.resolve("Vault"));
+        String q = fileQuery.get();
+        assertTrue(q.contains("part=p2") && q.contains("scheme=builtin%3Agray"), q);
+        api.download("a1", null, null, dir.resolve("Vault"));
+        assertTrue(fileQuery.get() == null || !fileQuery.get().contains("part="), fileQuery.get());
     }
 }

@@ -139,7 +139,18 @@ public final class VaultApi {
      * server says but never outside {@code dir}. Replaces a file of the same name. Returns its path.
      */
     public Path download(String id, String scheme, Path dir) throws NotRunningException, ApiException {
-        Map<String, String> q = scheme == null ? Collections.<String, String>emptyMap() : Collections.singletonMap("scheme", scheme);
+        return download(id, scheme, null, dir);
+    }
+
+    /** Like {@link #download(String, String, Path)}, for one part of the farm ({@code part} null = the first). */
+    public Path download(String id, String scheme, String part, Path dir) throws NotRunningException, ApiException {
+        Map<String, String> q = new java.util.LinkedHashMap<>();
+        if (part != null) {
+            q.put("part", part);
+        }
+        if (scheme != null) {
+            q.put("scheme", scheme);
+        }
         Response r = call("/schematics/" + encode(id) + "/file", q);
         Path folder = dir.toAbsolutePath().normalize();
         Path target = folder.resolve(FileNames.fromContentDisposition(r.contentDisposition)).normalize();

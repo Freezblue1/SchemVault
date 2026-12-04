@@ -3,6 +3,7 @@
 mod categories;
 mod fields;
 mod filter;
+mod parts;
 mod protected;
 mod saved_filters;
 mod schemes;
@@ -22,6 +23,7 @@ pub use fields::{Field, FieldKind, FieldOption, FieldRepository, NewField, Sqlit
 pub use filter::{
     Builtins, CategoryFilter, Condition, FilterDefinition, QueryResult, Range, Sort, SortKey, VersionSpan,
 };
+pub use parts::Part;
 pub use protected::{ProtectedBlockRepository, SqliteProtectedBlockRepository};
 pub use saved_filters::{SavedFilter, SavedFilterRepository, SqliteSavedFilterRepository};
 pub use schemes::{SchemeRepository, SqliteSchemeRepository};
@@ -55,6 +57,7 @@ fn migrations() -> Migrations<'static> {
         M::up(include_str!("../../migrations/0002_fields.sql")),
         M::up(include_str!("../../migrations/0003_value_lookup.sql")),
         M::up(include_str!("../../migrations/0004_color_schemes.sql")),
+        M::up(include_str!("../../migrations/0005_parts.sql")),
     ])
 }
 

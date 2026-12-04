@@ -213,7 +213,7 @@ fn old_backup_is_migrated() {
     drop(db);
     let conn = rusqlite::Connection::open(dest.path().join("vault.db")).unwrap();
     let v: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-    assert_eq!(v, 4);
+    assert_eq!(v, 5);
 }
 
 #[test]

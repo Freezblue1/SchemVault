@@ -6,6 +6,7 @@ use uuid::Uuid;
 use super::fields::{field_by_id, fields_for};
 use super::values::{self, FieldValue, FieldValueEntry};
 use super::filter::{self, FilterDefinition, QueryResult, Sort};
+use super::parts::{self, Part};
 use super::search;
 use super::{clean_name, now, parse_id, Db, DbError, Result};
 
@@ -47,6 +48,8 @@ pub struct SchematicSummary {
     pub favorite: bool,
     /// Values of the fields the query asked for; empty otherwise.
     pub field_values: Vec<FieldValueEntry>,
+    /// How many parts (files) the farm has.
+    pub part_count: u32,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -85,6 +88,9 @@ pub struct SchematicDetail {
     pub preview_png_base64: Option<String>,
     /// Values of the fields that apply to the current category, in field order.
     pub field_values: Vec<FieldValueEntry>,
+    /// The farm's parts, in order; materials above are their totals.
+    pub parts: Vec<Part>,
+    pub part_count: u32,
 }
 
 /// The editable built-in fields of a schematic.
@@ -103,6 +109,7 @@ pub struct SchematicEdit {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HashMatch {
     pub schematic_id: Uuid,
+    pub part_id: Uuid,
     pub deleted: bool,
 }
 
@@ -122,6 +129,19 @@ pub trait SchematicRepository: Send + Sync {
     /// Sets or clears (`None`, empty text or empty list) one field's value.
     fn set_field_value(&self, id: Uuid, field_id: Uuid, value: Option<&FieldValue>) -> Result<()>;
     fn set_favorite(&self, id: Uuid, favorite: bool) -> Result<()>;
+    /// Live parts, in order.
+    fn parts(&self, id: Uuid) -> Result<Vec<Part>>;
+    /// Adds a file as the last part, named `s.name`.
+    fn add_part(&self, id: Uuid, s: &NewSchematic) -> Result<Uuid>;
+    fn rename_part(&self, part: Uuid, name: &str) -> Result<()>;
+    /// Removes a part; refuses the only one.
+    fn remove_part(&self, part: Uuid) -> Result<()>;
+    /// Moves a part into a new schematic named after it (no category or values); refuses the only one.
+    fn split_part(&self, part: Uuid) -> Result<Uuid>;
+    /// Moves `other`'s parts after `target`'s and deletes `other` with its own values.
+    fn join(&self, target: Uuid, other: Uuid) -> Result<()>;
+    /// A part (the first when `part` is `None`) and where its file is kept.
+    fn part_stored_path(&self, id: Uuid, part: Option<Uuid>) -> Result<Option<(Part, String)>>;
 }
 
 #[derive(Clone)]
@@ -136,7 +156,8 @@ impl SqliteSchematicRepository {
 }
 
 const SUMMARY_COLS: &str =
-    "id, name, author, mc_version, size_x, size_y, size_z, block_count, has_preview, created_at";
+    "id, name, author, mc_version, size_x, size_y, size_z, block_count, has_preview, created_at,
+     (SELECT COUNT(*) FROM schematic_parts sp WHERE sp.schematic_id = schematics.id AND sp.deleted_at IS NULL)";
 
 fn summary_from_row(r: &Row) -> rusqlite::Result<(String, SchematicSummary)> {
     Ok((
@@ -154,6 +175,7 @@ fn summary_from_row(r: &Row) -> rusqlite::Result<(String, SchematicSummary)> {
             category_name: None,
             favorite: false,
             field_values: Vec::new(),
+            part_count: r.get(10)?,
         },
     ))
 }
@@ -176,26 +198,7 @@ impl SchematicRepository for SqliteSchematicRepository {
                 s.file_created_at, s.file_modified_at, ts,
             ],
         )?;
-        tx.execute(
-            "INSERT INTO schematic_files (id, schematic_id, kind, sha256, size_bytes, stored_path, created_at, updated_at)
-             VALUES (?1, ?2, 'original', ?3, ?4, ?5, ?6, ?6)",
-            params![Uuid::new_v4().to_string(), id.to_string(), s.sha256, s.size_bytes as i64, s.stored_path, ts],
-        )?;
-        {
-            let mut stmt = tx.prepare(
-                "INSERT INTO materials (id, schematic_id, item_id, count, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
-            )?;
-            for (item, count) in &s.materials {
-                stmt.execute(params![Uuid::new_v4().to_string(), id.to_string(), item, *count as i64, ts])?;
-            }
-        }
-        if let Some(png) = &s.preview_png {
-            tx.execute(
-                "INSERT INTO previews (id, schematic_id, png, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)",
-                params![Uuid::new_v4().to_string(), id.to_string(), png, ts],
-            )?;
-        }
+        parts::insert(&tx, &id.to_string(), &Uuid::new_v4().to_string(), 0, s, &ts)?;
         search::rebuild(&tx, &id.to_string())?;
         tx.commit()?;
         Ok(id)
@@ -206,16 +209,7 @@ impl SchematicRepository for SqliteSchematicRepository {
     }
 
     fn stored_path(&self, id: Uuid) -> Result<Option<String>> {
-        Ok(self
-            .db
-            .conn()
-            .query_row(
-                "SELECT f.stored_path FROM schematic_files f JOIN schematics s ON s.id = f.schematic_id
-                 WHERE f.schematic_id = ?1 AND f.kind = 'original' AND f.deleted_at IS NULL AND s.deleted_at IS NULL",
-                [id.to_string()],
-                |r| r.get(0),
-            )
-            .optional()?)
+        Ok(self.part_stored_path(id, None)?.map(|(_, path)| path))
     }
 
     fn preview_png(&self, id: Uuid) -> Result<Option<Vec<u8>>> {
@@ -224,7 +218,9 @@ impl SchematicRepository for SqliteSchematicRepository {
             .conn()
             .query_row(
                 "SELECT p.png FROM previews p JOIN schematics s ON s.id = p.schematic_id
-                 WHERE p.schematic_id = ?1 AND p.deleted_at IS NULL AND s.deleted_at IS NULL LIMIT 1",
+                 WHERE p.schematic_id = ?1 AND p.deleted_at IS NULL AND s.deleted_at IS NULL
+                   AND p.part_id = (SELECT sp.id FROM schematic_parts sp WHERE sp.schematic_id = ?1
+                                    AND sp.deleted_at IS NULL ORDER BY sp.sort_order, sp.created_at LIMIT 1)",
                 [id.to_string()],
                 |r| r.get(0),
             )
@@ -254,25 +250,27 @@ impl SchematicRepository for SqliteSchematicRepository {
                         block_count: s.block_count,
                         has_preview: s.has_preview,
                         created_at: s.created_at,
-                        updated_at: r.get(10)?,
-                        description: r.get(11)?,
-                        notes: r.get(12)?,
-                        source_url: r.get(13)?,
-                        favorite: r.get(14)?,
+                        updated_at: r.get(11)?,
+                        description: r.get(12)?,
+                        notes: r.get(13)?,
+                        source_url: r.get(14)?,
+                        favorite: r.get(15)?,
                         category_id: r
-                            .get::<_, Option<String>>(15)?
+                            .get::<_, Option<String>>(16)?
                             .and_then(|c| Uuid::parse_str(&c).ok()),
-                        category_name: r.get(22)?,
-                        litematic_version: r.get(16)?,
-                        mc_data_version: r.get(17)?,
-                        region_count: r.get(18)?,
-                        original_filename: r.get(19)?,
-                        file_created_at: r.get(20)?,
-                        file_modified_at: r.get(21)?,
+                        category_name: r.get(23)?,
+                        litematic_version: r.get(17)?,
+                        mc_data_version: r.get(18)?,
+                        region_count: r.get(19)?,
+                        original_filename: r.get(20)?,
+                        file_created_at: r.get(21)?,
+                        file_modified_at: r.get(22)?,
                         sha256: String::new(),
                         materials: Vec::new(),
                         preview_png_base64: None,
                         field_values: Vec::new(),
+                        parts: Vec::new(),
+                        part_count: s.part_count,
                     })
                 },
             )
@@ -280,26 +278,28 @@ impl SchematicRepository for SqliteSchematicRepository {
         let Some(mut d) = base else { return Ok(None) };
 
         let key = id.to_string();
+        d.parts = parts::list(&conn, &key)?;
+        let first = d.parts.first().map(|p| p.id.to_string()).unwrap_or_default();
         d.sha256 = conn
             .query_row(
                 "SELECT sha256 FROM schematic_files
-                 WHERE schematic_id = ?1 AND kind = 'original' AND deleted_at IS NULL",
-                [&key],
+                 WHERE part_id = ?1 AND kind = 'original' AND deleted_at IS NULL",
+                [&first],
                 |r| r.get(0),
             )
             .optional()?
             .unwrap_or_default();
         let mut stmt = conn.prepare(
-            "SELECT item_id, count FROM materials WHERE schematic_id = ?1 AND deleted_at IS NULL
-             ORDER BY count DESC, item_id",
+            "SELECT item_id, SUM(count) AS total FROM materials WHERE schematic_id = ?1 AND deleted_at IS NULL
+             GROUP BY item_id ORDER BY total DESC, item_id",
         )?;
         d.materials = stmt
             .query_map([&key], |r| Ok(Material { item_id: r.get(0)?, count: r.get::<_, i64>(1)? as u64 }))?
             .collect::<rusqlite::Result<_>>()?;
         d.preview_png_base64 = conn
             .query_row(
-                "SELECT png FROM previews WHERE schematic_id = ?1 AND deleted_at IS NULL",
-                [&key],
+                "SELECT png FROM previews WHERE part_id = ?1 AND deleted_at IS NULL",
+                [&first],
                 |r| r.get::<_, Vec<u8>>(0),
             )
             .optional()?
@@ -312,17 +312,18 @@ impl SchematicRepository for SqliteSchematicRepository {
     fn find_by_hash(&self, sha256: &str) -> Result<Option<HashMatch>> {
         let conn = self.db.conn();
         // Prefer a live match over a deleted one.
-        let row: Option<(String, bool)> = conn
+        let row: Option<(String, String, bool)> = conn
             .query_row(
-                "SELECT f.schematic_id, (s.deleted_at IS NOT NULL OR f.deleted_at IS NOT NULL) AS gone
+                "SELECT f.schematic_id, COALESCE(f.part_id, f.schematic_id),
+                        (s.deleted_at IS NOT NULL OR f.deleted_at IS NOT NULL) AS gone
                  FROM schematic_files f JOIN schematics s ON s.id = f.schematic_id
                  WHERE f.sha256 = ?1 AND f.kind = 'original'
                  ORDER BY gone ASC, f.created_at DESC LIMIT 1",
                 [sha256],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?;
-        row.map(|(id, deleted)| Ok(HashMatch { schematic_id: parse_id(id)?, deleted }))
+        row.map(|(id, part, deleted)| Ok(HashMatch { schematic_id: parse_id(id)?, part_id: parse_id(part)?, deleted }))
             .transpose()
     }
 
@@ -336,7 +337,7 @@ impl SchematicRepository for SqliteSchematicRepository {
             params![ts, key],
         )?;
         tx.execute("DELETE FROM search_text WHERE schematic_id = ?1", [&key])?;
-        for table in ["schematic_files", "materials", "previews", "field_values", "protected_blocks"] {
+        for table in ["schematic_parts", "schematic_files", "materials", "previews", "field_values", "protected_blocks"] {
             tx.execute(
                 &format!("UPDATE {table} SET deleted_at = ?1, updated_at = ?1 WHERE schematic_id = ?2 AND deleted_at IS NULL"),
                 params![ts, key],
@@ -403,5 +404,159 @@ impl SchematicRepository for SqliteSchematicRepository {
             return Err(DbError::NotFound);
         }
         Ok(())
+    }
+
+    fn parts(&self, id: Uuid) -> Result<Vec<Part>> {
+        parts::list(&self.db.conn(), &id.to_string())
+    }
+
+    fn add_part(&self, id: Uuid, s: &NewSchematic) -> Result<Uuid> {
+        let ts = now();
+        let key = id.to_string();
+        let mut conn = self.db.conn();
+        let tx = conn.transaction()?;
+        let next: Option<i64> = tx
+            .query_row(
+                "SELECT (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM schematic_parts
+                         WHERE schematic_id = ?1 AND deleted_at IS NULL)
+                 FROM schematics WHERE id = ?1 AND deleted_at IS NULL",
+                [&key],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let next = next.ok_or(DbError::NotFound)?;
+        let part = Uuid::new_v4();
+        parts::insert(&tx, &key, &part.to_string(), next, s, &ts)?;
+        parts::refresh_summary(&tx, &key, &ts)?;
+        search::rebuild(&tx, &key)?;
+        tx.commit()?;
+        Ok(part)
+    }
+
+    fn rename_part(&self, part: Uuid, name: &str) -> Result<()> {
+        let name = clean_name(name)?;
+        let mut conn = self.db.conn();
+        let tx = conn.transaction()?;
+        let owner = parts::owner(&tx, part)?.ok_or(DbError::NotFound)?;
+        tx.execute(
+            "UPDATE schematic_parts SET name = ?1, updated_at = ?2 WHERE id = ?3",
+            params![name, now(), part.to_string()],
+        )?;
+        search::rebuild(&tx, &owner)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn remove_part(&self, part: Uuid) -> Result<()> {
+        let ts = now();
+        let mut conn = self.db.conn();
+        let tx = conn.transaction()?;
+        let owner = parts::owner(&tx, part)?.ok_or(DbError::NotFound)?;
+        if parts::live_count(&tx, &owner)? <= 1 {
+            return Err(DbError::Invalid("A farm needs at least one part. Delete the schematic instead.".into()));
+        }
+        parts::soft_delete(&tx, &part.to_string(), &ts)?;
+        parts::refresh_summary(&tx, &owner, &ts)?;
+        search::rebuild(&tx, &owner)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn split_part(&self, part: Uuid) -> Result<Uuid> {
+        let ts = now();
+        let mut conn = self.db.conn();
+        let tx = conn.transaction()?;
+        let owner = parts::owner(&tx, part)?.ok_or(DbError::NotFound)?;
+        if parts::live_count(&tx, &owner)? <= 1 {
+            return Err(DbError::Invalid("This is the farm's only part.".into()));
+        }
+        let new_id = Uuid::new_v4();
+        // The new entry starts as a copy of the part's file details; refresh_summary keeps them in step.
+        tx.execute(
+            "INSERT INTO schematics (id, name, author, mc_data_version, mc_version, litematic_version,
+                size_x, size_y, size_z, region_count, block_count, original_filename, file_created_at,
+                file_modified_at, created_at, updated_at)
+             SELECT ?1, p.name, s.author, p.mc_data_version, p.mc_version, p.litematic_version, p.size_x, p.size_y,
+                p.size_z, p.region_count, p.block_count, p.original_filename, p.file_created_at, p.file_modified_at, ?2, ?2
+             FROM schematic_parts p JOIN schematics s ON s.id = p.schematic_id WHERE p.id = ?3",
+            params![new_id.to_string(), ts, part.to_string()],
+        )?;
+        parts::move_parts(&tx, &[part.to_string()], &new_id.to_string(), 0, &ts)?;
+        for id in [&owner, &new_id.to_string()] {
+            parts::refresh_summary(&tx, id, &ts)?;
+            search::rebuild(&tx, id)?;
+        }
+        tx.commit()?;
+        Ok(new_id)
+    }
+
+    fn join(&self, target: Uuid, other: Uuid) -> Result<()> {
+        if target == other {
+            return Err(DbError::Invalid("A farm can't be joined with itself.".into()));
+        }
+        let ts = now();
+        let (t, o) = (target.to_string(), other.to_string());
+        let mut conn = self.db.conn();
+        let tx = conn.transaction()?;
+        for id in [&t, &o] {
+            let live: bool = tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM schematics WHERE id = ?1 AND deleted_at IS NULL)",
+                [id],
+                |r| r.get(0),
+            )?;
+            if !live {
+                return Err(DbError::Invalid("That schematic is no longer in the library.".into()));
+            }
+        }
+        let moving: Vec<String> = parts::list(&tx, &o)?.into_iter().map(|p| p.id.to_string()).collect();
+        let next: i64 = tx.query_row(
+            "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM schematic_parts WHERE schematic_id = ?1 AND deleted_at IS NULL",
+            [&t],
+            |r| r.get(0),
+        )?;
+        parts::move_parts(&tx, &moving, &t, next, &ts)?;
+        // The other entry goes, with its own name, category, values and kept blocks.
+        tx.execute("UPDATE schematics SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2", params![ts, o])?;
+        for table in ["field_values", "protected_blocks"] {
+            tx.execute(
+                &format!("UPDATE {table} SET deleted_at = ?1, updated_at = ?1 WHERE schematic_id = ?2 AND deleted_at IS NULL"),
+                params![ts, o],
+            )?;
+        }
+        tx.execute("DELETE FROM search_text WHERE schematic_id = ?1", [&o])?;
+        parts::refresh_summary(&tx, &t, &ts)?;
+        search::rebuild(&tx, &t)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn part_stored_path(&self, id: Uuid, part: Option<Uuid>) -> Result<Option<(Part, String)>> {
+        let conn = self.db.conn();
+        let key = id.to_string();
+        let part_id = match part {
+            Some(p) => p.to_string(),
+            None => match parts::first_id(&conn, &key)? {
+                Some(p) => p,
+                None => return Ok(None),
+            },
+        };
+        let row = conn
+            .query_row(
+                &format!(
+                    "SELECT {}, f.stored_path FROM schematic_parts p
+                     JOIN schematics s ON s.id = p.schematic_id
+                     JOIN schematic_files f ON f.part_id = p.id AND f.kind = 'original' AND f.deleted_at IS NULL
+                     WHERE p.id = ?1 AND p.schematic_id = ?2 AND p.deleted_at IS NULL AND s.deleted_at IS NULL",
+                    parts::PART_COLS
+                ),
+                params![part_id, key],
+                |r| Ok((parts::part_from_row(r)?, r.get::<_, String>(11)?)),
+            )
+            .optional()?;
+        row.map(|((pid, mut p), path)| {
+            p.id = parse_id(pid)?;
+            Ok((p, path))
+        })
+        .transpose()
     }
 }

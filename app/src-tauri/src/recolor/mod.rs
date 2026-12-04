@@ -140,6 +140,86 @@ pub enum SaveError {
     Io(#[from] std::io::Error),
     #[error("choose a folder outside the library; its files are kept exactly as imported")]
     InsideLibrary,
+    /// Saving one part of a multi-part farm failed; the parts before it were written.
+    #[error("{part}: {source}")]
+    Part { part: String, source: Box<SaveError> },
+}
+
+/// "Gold Farm - Nether.litematic": a part of a multi-part farm, as imported.
+pub fn part_original_name(farm: &str, part: &str) -> String {
+    let farm = file_safe(farm);
+    let farm = if farm.is_empty() { "Schematic".to_string() } else { farm };
+    format!("{farm} - {}.litematic", file_safe(part))
+}
+
+/// "Gold Farm - Nether (Gray).litematic", for one part of a multi-part farm.
+pub fn part_file_name(farm: &str, part: &str, scheme_name: &str) -> String {
+    let farm = file_safe(farm);
+    let farm = if farm.is_empty() { "Schematic".to_string() } else { farm };
+    format!("{farm} - {} ({}).litematic", file_safe(part), file_safe(scheme_name))
+}
+
+/// One plan for a farm with several parts: counts and material lists summed, each source once (in
+/// the first plan's order), its outcome from the first plan that has that block, warnings without repeats.
+pub fn merge_plans(plans: Vec<RecolorPlan>) -> RecolorPlan {
+    let mut plans = plans.into_iter();
+    let Some(mut merged) = plans.next() else {
+        return RecolorPlan { table_version: String::new(), table_note: None, changes: Vec::new(), before: BTreeMap::new(), after: BTreeMap::new() };
+    };
+    for plan in plans {
+        for change in plan.changes {
+            match merged.changes.iter_mut().find(|c| c.source == change.source) {
+                Some(m) => {
+                    if m.count == 0 && change.count > 0 {
+                        m.outcome = change.outcome.clone();
+                    }
+                    m.count += change.count;
+                    for w in change.warnings {
+                        if !m.warnings.contains(&w) {
+                            m.warnings.push(w);
+                        }
+                    }
+                }
+                None => merged.changes.push(change),
+            }
+        }
+        for (k, v) in plan.before {
+            *merged.before.entry(k).or_default() += v;
+        }
+        for (k, v) in plan.after {
+            *merged.after.entry(k).or_default() += v;
+        }
+    }
+    merged
+}
+
+/// Recolors every part of a farm into `folder`, one file per part named by [`part_file_name`].
+/// Refuses a folder inside `library_dir`. Returns the merged plan and the files written.
+pub fn save_parts_to(
+    parts: &[(String, Vec<u8>)],
+    farm: &str,
+    scheme: &Scheme,
+    protected: &[String],
+    folder: &std::path::Path,
+    library_dir: &std::path::Path,
+) -> Result<(RecolorPlan, Vec<std::path::PathBuf>), SaveError> {
+    let dir = std::fs::canonicalize(folder)?;
+    if let Ok(lib) = std::fs::canonicalize(library_dir)
+        && dir.starts_with(&lib)
+    {
+        return Err(SaveError::InsideLibrary);
+    }
+    let mut plans = Vec::new();
+    let mut files = Vec::new();
+    for (part, bytes) in parts {
+        // The folder as given: canonical paths carry Windows' long-path prefix.
+        let dest = folder.join(part_file_name(farm, part, &scheme.name));
+        let plan = save_to(bytes, scheme, protected, &dest, library_dir)
+            .map_err(|e| SaveError::Part { part: part.clone(), source: Box::new(e) })?;
+        plans.push(plan);
+        files.push(dest);
+    }
+    Ok((merge_plans(plans), files))
 }
 
 /// Recolors `original` (a .litematic file's bytes) and writes the result to `dest`, through a

@@ -117,8 +117,7 @@ pub fn import_paths(
 }
 
 fn import_file(path: &Path, repo: &dyn SchematicRepository, store: &FileStore) -> Result<Outcome, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("could not read file: {e}"))?;
-    let sha256 = sha256_hex(&bytes);
+    let (bytes, sha256) = read_file(path)?;
     if let Some(m) = repo.find_by_hash(&sha256).map_err(|e| e.to_string())? {
         return Ok(Outcome::Duplicate(DuplicateItem {
             path: path.display().to_string(),
@@ -126,18 +125,52 @@ fn import_file(path: &Path, repo: &dyn SchematicRepository, store: &FileStore) -
             previously_deleted: m.deleted,
         }));
     }
+    let new = store_file(path, &bytes, store)?;
+    let name = new.name.clone();
+    let id = repo.insert_imported(&new).map_err(|e| e.to_string())?;
+    Ok(Outcome::Imported(ImportedItem { id, name }))
+}
 
-    let lit = Litematic::from_bytes(&bytes).map_err(|e| e.to_string())?;
+/// Adds a `.litematic` file as the last part of `schematic`. A file that is already in the library (as a
+/// part of this farm or of another one) is refused; one that only belonged to a deleted schematic is fine.
+pub fn add_part_from_file(
+    path: &Path,
+    schematic: Uuid,
+    repo: &dyn SchematicRepository,
+    store: &FileStore,
+) -> Result<Uuid, String> {
+    let (bytes, sha256) = read_file(path)?;
+    if let Some(m) = repo.find_by_hash(&sha256).map_err(|e| e.to_string())?
+        && !m.deleted
+    {
+        if m.schematic_id == schematic {
+            return Err("That file is already a part of this farm".into());
+        }
+        let name = repo.get(m.schematic_id).map_err(|e| e.to_string())?.map(|d| d.name).unwrap_or_default();
+        return Err(format!("That file is already in your library as {name}. Use Join instead."));
+    }
+    let new = store_file(path, &bytes, store)?;
+    repo.add_part(schematic, &new).map_err(|e| e.to_string())
+}
+
+fn read_file(path: &Path) -> Result<(Vec<u8>, String), String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("could not read file: {e}"))?;
+    let sha256 = sha256_hex(&bytes);
+    Ok((bytes, sha256))
+}
+
+/// Reads a schematic's details and copies the file into the library.
+fn store_file(path: &Path, bytes: &[u8], store: &FileStore) -> Result<NewSchematic, String> {
+    let lit = Litematic::from_bytes(bytes).map_err(|e| e.to_string())?;
     let header = lit.header().map_err(|e| e.to_string())?;
     let regions = lit.regions().map_err(|e| e.to_string())?;
     // A malformed embedded preview shouldn't block the import.
     let preview = header.preview.as_deref().and_then(|p| preview_png(p).ok());
 
-    let stored = store.store(&bytes).map_err(|e| format!("could not copy into library: {e}"))?;
+    let stored = store.store(bytes).map_err(|e| format!("could not copy into library: {e}"))?;
     let filename = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let name = display_name(&header.name, path);
-    let new = NewSchematic {
-        name: name.clone(),
+    Ok(NewSchematic {
+        name: display_name(&header.name, path),
         author: header.author,
         description: header.description,
         mc_data_version: header.data_version,
@@ -154,9 +187,7 @@ fn import_file(path: &Path, repo: &dyn SchematicRepository, store: &FileStore) -
         stored_path: stored.rel_path,
         materials: material_list(&regions).into_iter().collect(),
         preview_png: preview,
-    };
-    let id = repo.insert_imported(&new).map_err(|e| e.to_string())?;
-    Ok(Outcome::Imported(ImportedItem { id, name }))
+    })
 }
 
 /// The metadata name, unless it is empty or Litematica's default "Unnamed".

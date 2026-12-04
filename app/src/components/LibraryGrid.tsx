@@ -51,6 +51,7 @@ export function LibraryGrid({ items, fields, selectedId, onSelect, onToggleFavor
               <span className="card-meta">
                 <span className={s.categoryName ? undefined : "muted"}>{s.categoryName ?? "No category"}</span>
                 <span className="muted">{s.mcVersion}</span>
+                {s.partCount > 1 && <span className="parts-badge">{s.partCount} parts</span>}
               </span>
               {chips.length > 0 && (
                 <span className="card-chips">

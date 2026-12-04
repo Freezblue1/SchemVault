@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { save } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   getProtectedBlocks,
   listColorSchemes,
   planRecolor,
   saveRecolor,
+  saveRecolorParts,
   setProtectedBlocks,
   type LineOutcome,
   type RecolorPlan,
@@ -91,10 +92,12 @@ function Materials({ plan }: { plan: RecolorPlan }) {
 interface Props {
   schematicId: string;
   schematicName: string;
+  /** Farms with several parts save one file per part into a folder. */
+  partCount?: number;
   onClose: () => void;
 }
 
-export function RecolorDialog({ schematicId, schematicName, onClose }: Props) {
+export function RecolorDialog({ schematicId, schematicName, partCount = 1, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -124,8 +127,27 @@ export function RecolorDialog({ schematicId, schematicName, onClose }: Props) {
     await queryClient.invalidateQueries({ queryKey: ["protected", schematicId] });
   }
 
+  async function saveParts() {
+    if (!scheme) return;
+    const dir = loadRecolorDir();
+    const folder = await open({ directory: true, title: "Choose a folder for the recolored parts", defaultPath: dir ?? undefined });
+    if (typeof folder !== "string") return;
+    setBusy(true);
+    setStatus(null);
+    try {
+      const { files } = await saveRecolorParts(schematicId, scheme.key, folder);
+      saveRecolorDir(folder);
+      setStatus(`Saved ${files.length} files to ${folder}`);
+    } catch (e) {
+      setStatus(`Couldn't save: ${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveFile() {
     if (!scheme) return;
+    if (partCount > 1) return saveParts();
     const name = defaultRecolorName(schematicName, scheme.name);
     const dir = loadRecolorDir();
     const sep = dir?.includes("\\") ? "\\" : "/";

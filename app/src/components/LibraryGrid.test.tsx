@@ -23,14 +23,14 @@ const fields: Field[] = [
 const base = { author: "", size: [10, 20, 30] as [number, number, number], blockCount: 1, createdAt: "2026-11-28T00:00:00Z", favorite: false };
 const items: SchematicSummary[] = [
   {
-    ...base, id: "a", name: "Iron Farm", mcVersion: "1.21", hasPreview: true, categoryId: "farm", categoryName: "Farm",
+    ...base, id: "a", name: "Iron Farm", mcVersion: "1.21", hasPreview: true, partCount: 1, categoryId: "farm", categoryName: "Farm",
     fieldValues: [
       { fieldId: "biome", value: { kind: "tags", value: ["p", "d", "o", "j"] } },
       // A value kept from an earlier category stays hidden.
       { fieldId: "style", value: { kind: "single_choice", value: "m" } },
     ],
   },
-  { ...base, id: "b", name: "Cobble Farm", mcVersion: "1.17.1", hasPreview: false, categoryId: null, categoryName: null, favorite: true, fieldValues: [] },
+  { ...base, id: "b", name: "Cobble Farm", mcVersion: "1.17.1", hasPreview: false, partCount: 1, categoryId: null, categoryName: null, favorite: true, fieldValues: [] },
 ];
 
 function renderIt(over: Partial<Parameters<typeof LibraryGrid>[0]> = {}) {
@@ -40,6 +40,13 @@ function renderIt(over: Partial<Parameters<typeof LibraryGrid>[0]> = {}) {
 }
 
 describe("LibraryGrid", () => {
+  it("badge shows for multi-part farms", () => {
+    renderIt({ items: [{ ...items[0], partCount: 2 }, items[1]] });
+    const cards = screen.getAllByRole("listitem").filter((li) => li.classList.contains("card"));
+    expect(within(cards[0]).getByText("2 parts")).toBeInTheDocument();
+    expect(within(cards[1]).queryByText(/parts/)).toBeNull();
+  });
+
   it("grid renders a card per schematic with tags", () => {
     renderIt();
     const cards = screen.getAllByRole("listitem").filter((li) => li.classList.contains("card"));

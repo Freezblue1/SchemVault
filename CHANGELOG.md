@@ -4,6 +4,23 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-04 — Multi-part farms
+
+### Added
+- **A farm can have several parts**, one schematic file each, for example an Overworld part and a Nether part. The farm stays one entry, with one name, category, set of tags and fields. Each part has its own name, file, size, version, block count and materials.
+- In the detail panel, a **Parts** section lists the parts:
+  - **Add part from file…** adds another `.litematic` to the farm.
+  - **Join with another schematic…** moves an entry you've already imported into this farm as parts. Its own name, category, tags, fields, notes and kept blocks are removed, and the confirmation says so.
+  - Rename a part, remove it, or split it back out into its own entry.
+- A file that's already in your library can't be added as a part twice. The message says which farm it's in.
+- Multi-part farms show "2 parts" in the list and the grid. Size, version and preview come from the first part; block counts and materials are totals. Searching a part's name finds the farm.
+- **Recolor** covers every part. Saving asks for a folder and writes one file per part, named like `Gold Farm - Nether (Gray).litematic`.
+- Local API: farm details list `parts`, list items carry `partCount`, and `/file?part=` downloads one part. Without `part=` you get the first part, so older companion mods keep working.
+- Companion mod: the details show the parts. **Load** on a multi-part farm downloads every part into `schematics/Vault/<Farm>/` and opens Litematica's load screen there.
+
+### Changed
+- Your library is converted on first start: every schematic becomes a one-part farm. Older backups are converted the same way when restored.
+
 ## [1.0.2] - 2026-12-03
 
 ### Added

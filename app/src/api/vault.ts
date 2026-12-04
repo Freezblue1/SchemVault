@@ -18,6 +18,8 @@ export interface SchematicSummary {
   favorite: boolean;
   /** Values of the fields passed as `includeFields`; empty otherwise. */
   fieldValues: FieldValueEntry[];
+  /** How many parts (files) the farm has. */
+  partCount: number;
 }
 
 export interface Material {
@@ -40,6 +42,20 @@ export interface SchematicDetail extends SchematicSummary {
   materials: Material[];
   previewPngBase64: string | null;
   fieldValues: FieldValueEntry[];
+  /** The farm's parts, in order; `materials` are their totals. */
+  parts: Part[];
+}
+
+export interface Part {
+  id: string;
+  name: string;
+  sortOrder: number;
+  mcVersion: string;
+  mcDataVersion: number;
+  size: Size;
+  blockCount: number;
+  regionCount: number;
+  originalFilename: string;
 }
 
 export interface SchematicEdit {
@@ -231,6 +247,12 @@ export const setFieldValue = (schematicId: string, fieldId: string, value: Field
   invoke<void>("set_field_value", { schematicId, fieldId, value });
 export const setFavorite = (id: string, favorite: boolean) => invoke<void>("set_favorite", { id, favorite });
 export const deleteSchematic = (id: string) => invoke<void>("delete_schematic", { id });
+export const addPart = (schematicId: string, path: string) => invoke<SchematicDetail>("add_part", { schematicId, path });
+export const joinSchematics = (targetId: string, otherId: string) =>
+  invoke<SchematicDetail>("join_schematics", { targetId, otherId });
+export const renamePart = (partId: string, name: string) => invoke<void>("rename_part", { partId, name });
+export const removePart = (partId: string) => invoke<void>("remove_part", { partId });
+export const splitPart = (partId: string) => invoke<string>("split_part", { partId });
 
 export const listCategories = () => invoke<Category[]>("list_categories");
 export const createCategory = (name: string) => invoke<Category>("create_category", { name });
@@ -324,6 +346,8 @@ export const planRecolor = (schematicId: string, schemeKey: string) =>
   invoke<RecolorPlan>("plan_recolor", { schematicId, schemeKey });
 export const saveRecolor = (schematicId: string, schemeKey: string, path: string) =>
   invoke<RecolorPlan>("save_recolor", { schematicId, schemeKey, path });
+export const saveRecolorParts = (schematicId: string, schemeKey: string, folder: string) =>
+  invoke<{ plan: RecolorPlan; files: string[] }>("save_recolor_parts", { schematicId, schemeKey, folder });
 /** The given block ids that don't exist in the newest supported version. */
 export const unknownBlocks = (ids: string[]) => invoke<string[]>("unknown_blocks", { ids });
 export const searchBlocks = (query: string, limit = 20) => invoke<BlockChoice[]>("search_blocks", { query, limit });

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { LibraryTable } from "./LibraryTable";
 import type { Field, SchematicSummary, Sort } from "../api/vault";
 
-const base = { hasPreview: false, categoryId: null, categoryName: null, favorite: false, fieldValues: [] };
+const base = { hasPreview: false, partCount: 1, categoryId: null, categoryName: null, favorite: false, fieldValues: [] };
 const items: SchematicSummary[] = [
   { ...base, id: "a", name: "Iron Farm", author: "FreshMelon43", mcVersion: "1.21", size: [99, 138, 173], blockCount: 84400, createdAt: "2026-11-27T10:00:00.000Z", categoryId: "farm", categoryName: "Farm" },
   { ...base, id: "b", name: "Cobble Farm", author: "justlukie", mcVersion: "1.17.1", size: [21, 25, 21], blockCount: 4752, createdAt: "2026-11-27T10:00:01.000Z", favorite: true },
@@ -38,6 +38,13 @@ function setup(overrides: Partial<Parameters<typeof LibraryTable>[0]> = {}) {
 }
 
 describe("LibraryTable", () => {
+  it("badge shows for multi-part farms", () => {
+    setup({ items: [{ ...items[0], partCount: 3 }, items[1]] });
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(within(rows[0]).getByText("3 parts")).toBeInTheDocument();
+    expect(within(rows[1]).queryByText(/parts/)).toBeNull();
+  });
+
   it("renders one row per schematic, in the order given, with formatted values", () => {
     setup();
     const rows = screen.getAllByRole("row").slice(1);

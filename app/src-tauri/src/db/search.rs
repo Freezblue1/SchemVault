@@ -21,6 +21,12 @@ pub(crate) fn rebuild(conn: &Connection, schematic_id: &str) -> Result<()> {
         return Ok(());
     };
     let mut parts: Vec<String> = base.into_iter().collect();
+    // Part names ("Nether") find the farm too.
+    let mut stmt = conn.prepare("SELECT name FROM schematic_parts WHERE schematic_id = ?1 AND deleted_at IS NULL")?;
+    for name in stmt.query_map([schematic_id], |r| r.get::<_, String>(0))? {
+        parts.push(name?);
+    }
+    drop(stmt);
 
     // Values of live fields: text, labels of live options, and output item ids.
     let mut stmt = conn.prepare(

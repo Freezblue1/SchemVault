@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use super::{parse_uuid, ApiError, ApiResult, ApiState};
 use crate::db::{ProtectedBlockRepository, SchematicRepository, SchemeRepository};
-use crate::library::{read_original, ReadOriginalError};
+use crate::library::{read_part, read_parts, ReadOriginalError};
 use crate::litematic::Litematic;
 use crate::recolor::{self, download_name, scheme_by_key, RecolorPlan, Scheme, SchemeLookupError};
 
@@ -47,12 +47,9 @@ pub async fn schemes(State(s): State<ApiState>) -> ApiResult<Json<Vec<Scheme>>> 
     Ok(Json(all))
 }
 
-/// The schematic's original file plus the scheme and kept blocks to recolor it with.
-fn prepare(s: &ApiState, id: Uuid, scheme_key: &str) -> ApiResult<(Litematic, Scheme, Vec<String>)> {
-    let scheme = scheme_by_key(scheme_key, &s.schemes)?;
-    let protected = s.protected.list(id)?;
-    let lit = Litematic::from_bytes(&read_original(&s.store, &s.repo, id)?).map_err(internal)?;
-    Ok((lit, scheme, protected))
+/// The scheme and the farm's kept blocks to recolor it with.
+fn prepare(s: &ApiState, id: Uuid, scheme_key: &str) -> ApiResult<(Scheme, Vec<String>)> {
+    Ok((scheme_by_key(scheme_key, &s.schemes)?, s.protected.list(id)?))
 }
 
 /// `GET /schematics/{id}/recolor?scheme=<key>`.
@@ -63,8 +60,13 @@ pub async fn plan(
 ) -> ApiResult<Json<RecolorPlan>> {
     let id = parse_uuid(&id, "schematic id")?;
     let key = q.get("scheme").filter(|k| !k.is_empty()).ok_or_else(|| ApiError::bad_request("scheme is required"))?;
-    let (lit, scheme, protected) = prepare(&s, id, key)?;
-    Ok(Json(recolor::plan(&lit, &scheme, &protected).map_err(internal)?))
+    let (scheme, protected) = prepare(&s, id, key)?;
+    let mut plans = Vec::new();
+    for (_, bytes) in read_parts(&s.store, &s.repo, id)? {
+        let lit = Litematic::from_bytes(&bytes).map_err(internal)?;
+        plans.push(recolor::plan(&lit, &scheme, &protected).map_err(internal)?);
+    }
+    Ok(Json(recolor::merge_plans(plans)))
 }
 
 /// `attachment` with an ASCII fallback name and the exact UTF-8 name (RFC 6266 / 5987).
@@ -76,7 +78,8 @@ fn disposition(name: &str) -> HeaderValue {
         .unwrap_or_else(|_| HeaderValue::from_static("attachment"))
 }
 
-/// `GET /schematics/{id}/file[?scheme=<key>]`: the original, or recolored with the farm's kept blocks.
+/// `GET /schematics/{id}/file[?part=<id>][&scheme=<key>]`: one part (the first by default), as imported or
+/// recolored with the farm's kept blocks.
 pub async fn file(
     State(s): State<ApiState>,
     Path(id): Path<String>,
@@ -84,12 +87,28 @@ pub async fn file(
 ) -> ApiResult<Response> {
     let id = parse_uuid(&id, "schematic id")?;
     let detail = s.repo.get(id)?.ok_or_else(|| ApiError::not_found("no schematic with that id"))?;
+    let part = match q.get("part").filter(|p| !p.is_empty()) {
+        Some(p) => Some(parse_uuid(p, "part id")?),
+        None => None,
+    };
+    let (part, original) = read_part(&s.store, &s.repo, id, part).map_err(|e| match e {
+        ReadOriginalError::NotFound => ApiError::not_found("no part with that id in this schematic"),
+        other => other.into(),
+    })?;
+    let multi = detail.parts.len() > 1;
     let (bytes, name) = match q.get("scheme").filter(|k| !k.is_empty()) {
-        None => (read_original(&s.store, &s.repo, id)?, detail.original_filename.clone()),
+        None if multi => (original, recolor::part_original_name(&detail.name, &part.name)),
+        None => (original, detail.original_filename.clone()),
         Some(key) => {
-            let (lit, scheme, protected) = prepare(&s, id, key)?;
+            let (scheme, protected) = prepare(&s, id, key)?;
+            let lit = Litematic::from_bytes(&original).map_err(internal)?;
             let (out, _) = recolor::apply(&lit, &scheme, &protected).map_err(internal)?;
-            (out.to_bytes().map_err(internal)?, download_name(&detail.name, &scheme.name))
+            let name = if multi {
+                recolor::part_file_name(&detail.name, &part.name, &scheme.name)
+            } else {
+                download_name(&detail.name, &scheme.name)
+            };
+            (out.to_bytes().map_err(internal)?, name)
         }
     };
     Ok((

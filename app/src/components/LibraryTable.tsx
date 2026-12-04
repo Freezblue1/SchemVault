@@ -104,7 +104,10 @@ export function LibraryTable({ items, selectedId, onSelect, sort, onSortChange, 
                 {s.favorite ? "★" : "☆"}
               </button>
             </td>
-            <td className="name">{s.name}</td>
+            <td className="name">
+              {s.name}
+              {s.partCount > 1 && <span className="parts-badge">{s.partCount} parts</span>}
+            </td>
             <td className={s.categoryName ? undefined : "muted"}>{s.categoryName ?? "No category"}</td>
             {columns.map((f) => {
               const v = s.fieldValues.find((x) => x.fieldId === f.id);

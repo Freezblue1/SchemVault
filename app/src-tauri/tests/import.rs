@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use schematic_vault_lib::db::{FilterDefinition, Sort, Db, SchematicRepository, SqliteSchematicRepository};
-use schematic_vault_lib::import::{import_paths, ImportProgress, ImportReport};
+use schematic_vault_lib::import::{add_part_from_file, import_paths, ImportProgress, ImportReport};
 use schematic_vault_lib::library::FileStore;
 
 fn fixtures_dir() -> PathBuf {
@@ -160,4 +160,67 @@ fn previously_deleted_is_flagged() {
     assert!(again.imported.is_empty());
     assert_eq!(again.duplicates.len(), 1);
     assert!(again.duplicates[0].previously_deleted);
+}
+
+// ---- adding a file as a part of an existing farm ----
+
+fn import_one(env: &Env, name: &str) -> uuid::Uuid {
+    let (report, _) = run(env, &[fixtures_dir().join(name)]);
+    report.imported[0].id
+}
+
+#[test]
+fn add_part_from_file_adds_a_part() {
+    let env = env();
+    let farm = import_one(&env, "Iron Farm 256 Pod OW.litematic");
+    let part = add_part_from_file(&fixtures_dir().join("DynastIce Jr.litematic"), farm, &env.repo, &env.store).unwrap();
+    let d = env.repo.get(farm).unwrap().unwrap();
+    assert_eq!(d.parts.len(), 2);
+    assert_eq!((d.parts[1].id, d.parts[1].name.as_str()), (part, "DynastIce Jr"));
+    let (_, path) = env.repo.part_stored_path(farm, Some(part)).unwrap().unwrap();
+    assert_eq!(
+        std::fs::read(env.store.root().join(path)).unwrap(),
+        std::fs::read(fixtures_dir().join("DynastIce Jr.litematic")).unwrap()
+    );
+}
+
+#[test]
+fn add_part_refuses_a_file_in_this_farm() {
+    let env = env();
+    let farm = import_one(&env, "Iron Farm 256 Pod OW.litematic");
+    let err = add_part_from_file(&fixtures_dir().join("Iron Farm 256 Pod OW.litematic"), farm, &env.repo, &env.store)
+        .unwrap_err();
+    assert_eq!(err, "That file is already a part of this farm");
+}
+
+#[test]
+fn add_part_refuses_a_file_in_another_farm() {
+    let env = env();
+    let farm = import_one(&env, "Iron Farm 256 Pod OW.litematic");
+    import_one(&env, "DynastIce Jr.litematic");
+    let err =
+        add_part_from_file(&fixtures_dir().join("DynastIce Jr.litematic"), farm, &env.repo, &env.store).unwrap_err();
+    assert_eq!(err, "That file is already in your library as DynastIce Jr. Use Join instead.");
+    assert_eq!(env.repo.parts(farm).unwrap().len(), 1);
+}
+
+#[test]
+fn add_part_reuses_file_of_deleted_schematic() {
+    let env = env();
+    let farm = import_one(&env, "Iron Farm 256 Pod OW.litematic");
+    let gone = import_one(&env, "DynastIce Jr.litematic");
+    env.repo.soft_delete(gone).unwrap();
+    add_part_from_file(&fixtures_dir().join("DynastIce Jr.litematic"), farm, &env.repo, &env.store).unwrap();
+    assert_eq!(env.repo.parts(farm).unwrap().len(), 2);
+    assert_eq!(walk_count(&env.store.root().join("library")), 2);
+}
+
+#[test]
+fn add_part_reports_an_unreadable_file() {
+    let env = env();
+    let farm = import_one(&env, "Iron Farm 256 Pod OW.litematic");
+    let bad = env.store.root().join("bad.litematic");
+    std::fs::write(&bad, b"not a schematic").unwrap();
+    assert!(add_part_from_file(&bad, farm, &env.repo, &env.store).is_err());
+    assert_eq!(env.repo.parts(farm).unwrap().len(), 1);
 }

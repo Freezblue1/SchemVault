@@ -11,7 +11,7 @@ const detail: SchematicDetail = {
   mcVersion: "1.21",
   size: [10, 20, 30],
   blockCount: 100,
-  hasPreview: false,
+  hasPreview: false, partCount: 1,
   createdAt: "2026-11-28T00:00:00.000Z",
   categoryId: "farm",
   categoryName: "Farm",
@@ -29,6 +29,7 @@ const detail: SchematicDetail = {
   sha256: "x",
   materials: [{ itemId: "minecraft:hopper", count: 4 }],
   previewPngBase64: null,
+  parts: [{ id: "p1", name: "Iron Farm", sortOrder: 0, mcVersion: "1.21", mcDataVersion: 3953, size: [10, 20, 30], blockCount: 100, regionCount: 1, originalFilename: "iron.litematic" }],
   fieldValues: [
     { fieldId: "biome", value: { kind: "tags", value: ["p"] } },
     { fieldId: "out", value: { kind: "items_with_rates", value: [{ itemId: "minecraft:iron_ingot", rate: 12000 }] } },

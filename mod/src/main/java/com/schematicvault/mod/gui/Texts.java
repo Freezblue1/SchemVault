@@ -30,6 +30,34 @@ public final class Texts {
         return b.append(')').toString();
     }
 
+    /** "2 parts: Overworld, Nether", or empty for a one-part farm. */
+    public static String partsLine(Models.SchematicDetail d) {
+        if (d.parts == null || d.parts.size() < 2) {
+            return "";
+        }
+        StringBuilder b = new StringBuilder(d.parts.size() + " parts: ");
+        for (int i = 0; i < d.parts.size(); i++) {
+            b.append(i == 0 ? "" : ", ").append(d.parts.get(i).name);
+        }
+        return b.toString();
+    }
+
+    /** A folder name for a farm's parts: characters Windows doesn't allow become "_". */
+    public static String farmFolder(String name) {
+        StringBuilder b = new StringBuilder();
+        for (char c : (name == null ? "" : name).toCharArray()) {
+            b.append(c < 0x20 || "<>:\"/\\|?*".indexOf(c) >= 0 ? '_' : c);
+        }
+        String n = b.toString().trim();
+        while (n.startsWith(".")) {
+            n = n.substring(1);
+        }
+        while (n.endsWith(".") || n.endsWith(" ")) {
+            n = n.substring(0, n.length() - 1);
+        }
+        return n.isEmpty() ? "Schematic" : n;
+    }
+
     public static String size(int[] size) {
         return Math.abs(size[0]) + " x " + Math.abs(size[1]) + " x " + Math.abs(size[2]);
     }

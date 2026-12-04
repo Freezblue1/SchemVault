@@ -355,3 +355,91 @@ async fn unknown_scheme_is_404_missing_scheme_is_400() {
     assert_eq!(sub(&h, iron, "file?scheme=nope").await, StatusCode::BAD_REQUEST);
     assert_eq!(h.get(&format!("/api/v1/schematics/{}/file", uuid::Uuid::new_v4())).await.status, StatusCode::NOT_FOUND);
 }
+
+// ---- farms with several parts ----
+
+/// Joins "DynastIce Jr" into the iron farm and names the parts "Overworld" and "Nether: top".
+fn two_part_farm(h: &Harness) -> (uuid::Uuid, uuid::Uuid, uuid::Uuid) {
+    let iron = h.id_of("Iron");
+    h.state.repo.join(iron, h.id_of("DynastIce")).unwrap();
+    let parts = h.state.repo.parts(iron).unwrap();
+    h.state.repo.rename_part(parts[0].id, "Overworld").unwrap();
+    h.state.repo.rename_part(parts[1].id, "Nether: top").unwrap();
+    (iron, parts[0].id, parts[1].id)
+}
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join(name)).unwrap()
+}
+
+#[tokio::test]
+async fn details_list_parts() {
+    let h = Harness::new();
+    let (iron, first, second) = two_part_farm(&h);
+    let d = h.get(&format!("/api/v1/schematics/{iron}")).await.json();
+    let parts = d["parts"].as_array().unwrap();
+    assert_eq!(parts.len(), 2);
+    assert_eq!((parts[0]["id"].as_str().unwrap(), parts[0]["name"].as_str().unwrap()), (first.to_string().as_str(), "Overworld"));
+    assert_eq!(parts[1]["id"], second.to_string());
+    assert!(parts[1]["size"].is_array() && parts[1]["blockCount"].is_u64() && parts[1]["mcVersion"].is_string());
+    let list = h.get("/api/v1/schematics?search=iron").await.json();
+    assert_eq!(list["items"][0]["partCount"], 2);
+    let lava = h.get("/api/v1/schematics?search=72k").await.json();
+    assert_eq!(lava["items"][0]["partCount"], 1);
+}
+
+#[tokio::test]
+async fn file_downloads_a_part_and_defaults_to_first() {
+    let h = Harness::new();
+    let (iron, first, second) = two_part_farm(&h);
+    let default = h.get(&format!("/api/v1/schematics/{iron}/file")).await;
+    assert_eq!(default.body, fixture("Iron Farm 256 Pod OW.litematic"));
+    assert_eq!(h.get(&format!("/api/v1/schematics/{iron}/file?part={first}")).await.body, default.body);
+    let nether = h.get(&format!("/api/v1/schematics/{iron}/file?part={second}")).await;
+    assert_eq!(nether.status, StatusCode::OK);
+    assert_eq!(nether.body, fixture("DynastIce Jr.litematic"));
+    let recolored = h.get(&format!("/api/v1/schematics/{iron}/file?part={second}&scheme=builtin:gray")).await;
+    assert_eq!(recolored.status, StatusCode::OK);
+    assert_ne!(recolored.body, nether.body);
+}
+
+#[tokio::test]
+async fn part_download_names() {
+    let h = Harness::new();
+    let (iron, first, second) = two_part_farm(&h);
+    let cd = |r: &common::api::Reply| r.headers["content-disposition"].to_str().unwrap().to_string();
+    let r = h.get(&format!("/api/v1/schematics/{iron}/file?part={second}")).await;
+    assert!(cd(&r).contains("filename=\"Iron 256 Pod OW - Nether_ top.litematic\""), "{}", cd(&r));
+    let r = h.get(&format!("/api/v1/schematics/{iron}/file?part={first}&scheme=builtin:gray")).await;
+    assert!(cd(&r).contains("filename=\"Iron 256 Pod OW - Overworld (Gray).litematic\""), "{}", cd(&r));
+    // Without part=, a multi-part farm still names the part it sends.
+    let r = h.get(&format!("/api/v1/schematics/{iron}/file")).await;
+    assert!(cd(&r).contains("filename=\"Iron 256 Pod OW - Overworld.litematic\""), "{}", cd(&r));
+    // One-part farms keep their names.
+    let lag = h.id_of("Lag");
+    let r = h.get(&format!("/api/v1/schematics/{lag}/file")).await;
+    assert!(cd(&r).contains("filename=\"Lag_Friendly_Cobblestone_Farm_v5.0.litematic\""), "{}", cd(&r));
+}
+
+#[tokio::test]
+async fn unknown_part_is_404() {
+    let h = Harness::new();
+    let (iron, _, _) = two_part_farm(&h);
+    let lag = h.id_of("Lag");
+    let lag_part = h.state.repo.parts(lag).unwrap()[0].id;
+    assert_eq!(sub(&h, iron, &format!("file?part={}", uuid::Uuid::new_v4())).await, StatusCode::NOT_FOUND);
+    // A part of another farm isn't served through this one.
+    assert_eq!(sub(&h, iron, &format!("file?part={lag_part}")).await, StatusCode::NOT_FOUND);
+    assert_eq!(sub(&h, iron, "file?part=nope").await, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn recolor_plan_covers_every_part() {
+    let h = Harness::new();
+    let iron = h.id_of("Iron");
+    let alone = h.get(&format!("/api/v1/schematics/{iron}/recolor?scheme=builtin:gray")).await.json();
+    let (iron, _, _) = two_part_farm(&h);
+    let both = h.get(&format!("/api/v1/schematics/{iron}/recolor?scheme=builtin:gray")).await.json();
+    let total = |p: &serde_json::Value| p["before"].as_object().unwrap().values().map(|v| v.as_u64().unwrap()).sum::<u64>();
+    assert!(total(&both) > total(&alone), "{} vs {}", total(&both), total(&alone));
+}

@@ -6,7 +6,7 @@ use schematic_vault_lib::blocks::{tables, BlockTable};
 use schematic_vault_lib::litematic::codec;
 use schematic_vault_lib::litematic::{BlockState, Litematic};
 use schematic_vault_lib::recolor::traits;
-use schematic_vault_lib::recolor::{apply, builtin, builtin_schemes, map_state, plan, LineOutcome, Scheme, SchemeLine, Trait, Warning, SOURCE_PALETTE};
+use schematic_vault_lib::recolor::{apply, builtin, builtin_schemes, map_state, merge_plans, part_file_name, plan, LineOutcome, Scheme, SchemeLine, Trait, Warning, SOURCE_PALETTE};
 
 // ---- helpers ----
 
@@ -516,4 +516,51 @@ fn gray_plan_warnings() {
     };
     assert_eq!(blast_sources(V1_21), ["smooth_stone"]);
     assert_eq!(blast_sources(5023), ["smooth_stone", "smooth_stone_slab", "stone_brick_stairs"]);
+}
+
+// ---- farms with several parts ----
+
+#[test]
+fn merge_plans_sums_and_keeps_first_outcome() {
+    let red = builtin("builtin:red").unwrap();
+    let old = plan(&test_farm(V1_21).1, &red, &[]).unwrap();
+    let new = plan(&test_farm(5023).1, &red, &[]).unwrap();
+    let slab = |p: &schematic_vault_lib::recolor::RecolorPlan| {
+        p.changes.iter().find(|c| c.source == "smooth_stone_slab").unwrap().clone()
+    };
+    assert!(matches!(slab(&old).outcome, LineOutcome::KeptMissing { .. }));
+    assert!(matches!(slab(&new).outcome, LineOutcome::Replaced { .. }));
+
+    let merged = merge_plans(vec![old.clone(), new.clone()]);
+    assert_eq!(merged.table_version, old.table_version);
+    assert_eq!(merged.changes.iter().map(|c| c.source.as_str()).collect::<Vec<_>>(), old.changes.iter().map(|c| c.source.as_str()).collect::<Vec<_>>());
+    assert_eq!(slab(&merged).count, slab(&old).count + slab(&new).count);
+    assert_eq!(slab(&merged).outcome, slab(&old).outcome);
+    // Warnings that both parts have appear once.
+    let stone = |p: &schematic_vault_lib::recolor::RecolorPlan| p.changes.iter().find(|c| c.source == "smooth_stone").unwrap().warnings.clone();
+    assert_eq!(stone(&merged), stone(&old));
+    for (k, v) in &merged.before {
+        assert_eq!(*v, old.before.get(k).unwrap_or(&0) + new.before.get(k).unwrap_or(&0), "{k}");
+    }
+    for (k, v) in &merged.after {
+        assert_eq!(*v, old.after.get(k).unwrap_or(&0) + new.after.get(k).unwrap_or(&0), "{k}");
+    }
+    // The other way round, the first part with slabs decides.
+    assert!(matches!(slab(&merge_plans(vec![new, old])).outcome, LineOutcome::Replaced { .. }));
+}
+
+#[test]
+fn merge_plans_takes_the_outcome_from_a_part_that_has_the_block() {
+    let red = builtin("builtin:red").unwrap();
+    let glass_only = farm(5023, &[("a", vec![st("air", &[]), st("glass", &[])], vec![1])]);
+    let full = plan(&test_farm(5023).1, &red, &[]).unwrap();
+    let merged = merge_plans(vec![plan(&glass_only, &red, &[]).unwrap(), full]);
+    let slab = merged.changes.iter().find(|c| c.source == "smooth_stone_slab").unwrap();
+    assert!(matches!(slab.outcome, LineOutcome::Replaced { .. }), "{:?}", slab.outcome);
+}
+
+#[test]
+fn part_file_names_are_file_safe() {
+    assert_eq!(part_file_name("Gold Farm", "Nether: top/bottom", "Gray"), "Gold Farm - Nether_ top_bottom (Gray).litematic");
+    assert_eq!(part_file_name("Gold Farm", "Overworld", "Dirt cheap"), "Gold Farm - Overworld (Dirt cheap).litematic");
 }

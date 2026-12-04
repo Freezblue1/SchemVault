@@ -134,7 +134,7 @@ GET /api/v1/schematics?compatibleWith=1.21&limit=20
 {
   "items": [{ "id": "…", "name": "Iron Farm", "author": "…", "mcVersion": "1.21", "size": [99, 138, 173],
               "blockCount": 84400, "hasPreview": false, "createdAt": "…", "categoryId": "…",
-              "categoryName": "Farm", "favorite": true, "fieldValues": [] }],
+              "categoryName": "Farm", "favorite": true, "fieldValues": [], "partCount": 1 }],
   "total": 37, "limit": 20, "offset": 0
 }
 ```
@@ -183,11 +183,19 @@ GET /api/v1/schematics/{id}
   "regionCount": 1, "originalFilename": "Iron Farm.litematic", "categoryId": "…", "categoryName": "Farm",
   "favorite": true, "materials": [{ "itemId": "minecraft:hopper", "count": 40 }],
   "fieldValues": [{ "fieldId": "…", "value": { "kind": "number", "value": 3 } }],
+  "parts": [{ "id": "…", "name": "Iron Farm", "sortOrder": 0, "mcVersion": "1.21", "mcDataVersion": 3953,
+              "size": [99, 138, 173], "blockCount": 84400, "regionCount": 1,
+              "originalFilename": "Iron Farm.litematic" }],
+  "partCount": 1,
   "previewUrl": null
 }
 ```
 
 `previewUrl` is a path under the same server when the schematic has a preview.
+
+A farm can have several **parts**, one file each (for example one per dimension). `parts` lists
+them in order. The farm's `size`, `mcVersion` and preview come from the first part; `blockCount`,
+`regionCount` and `materials` are totals over all parts. List items carry `partCount`.
 
 ### Preview image
 
@@ -237,18 +245,24 @@ GET /api/v1/schematics/{id}/recolor?scheme={scheme}
 
 `outcome.kind` is `replaced`, `fallback` (the scheme's fallback block was used because the target
 doesn't exist in the file's version), `keptMissing`, `protected` or `notPresent`. `tableNote` is
-`unknownVersion`, `olderThanTables` or `null`. A missing `scheme` → `400`; unknown → `404`.
+`unknownVersion`, `olderThanTables` or `null`. A missing `scheme` → `400`; unknown → `404`. For a
+multi-part farm the plan covers every part: counts and material lists are summed.
 
 ### Download the file
 
 ```http
 GET /api/v1/schematics/{id}/file
 GET /api/v1/schematics/{id}/file?scheme={scheme}
+GET /api/v1/schematics/{id}/file?part={part}&scheme={scheme}
 ```
 
-The `.litematic` bytes. Without `scheme`, the original exactly as imported, named after its
-original file. With `scheme`, recolored (kept blocks respected) and named like
-`Iron Farm (Gray).litematic`. The name is in `Content-Disposition`, both as an ASCII `filename`
+The `.litematic` bytes of one part: the one named by `part` (a part id from `parts`), or the first
+part without it. A part that isn't in this schematic → `404`. Without `scheme`, the file exactly as
+imported; with `scheme`, recolored (kept blocks respected).
+
+Names: a one-part farm's file is named after its original file, or like
+`Iron Farm (Gray).litematic` when recolored. A part of a multi-part farm is named
+`Gold Farm - Nether.litematic`, or `Gold Farm - Nether (Gray).litematic` when recolored. The name is in `Content-Disposition`, both as an ASCII `filename`
 and as the exact UTF-8 `filename*`:
 
 ```text

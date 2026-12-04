@@ -260,6 +260,22 @@ public class VaultScreen extends GuiBase {
         String scheme = schemeIndex == 0 ? null : schemes.get(schemeIndex - 1).key;
         status = "Downloading...";
         rebuild();
+        Models.SchematicDetail d = detail;
+        if (d != null && d.id.equals(id) && d.parts.size() > 1) {
+            // Every part goes into one folder named after the farm; the load screen opens there.
+            background(() -> {
+                Path folder = LitematicaBridge.vaultDirectory().resolve(Texts.farmFolder(d.name));
+                for (Models.Part part : d.parts) {
+                    api.download(id, scheme, part.id, folder);
+                }
+                return folder;
+            }, (Path folder) -> {
+                downloading = false;
+                status = "Saved " + d.parts.size() + " parts to " + folder.getFileName();
+                LitematicaBridge.openLoadScreenAt(folder, this);
+            });
+            return;
+        }
         background(() -> api.download(id, scheme, LitematicaBridge.vaultDirectory()), (Path saved) -> {
             downloading = false;
             status = "Saved " + saved.getFileName();
@@ -393,6 +409,10 @@ public class VaultScreen extends GuiBase {
         }
         lines.add("Minecraft " + detail.mcVersion);
         lines.add("Size " + Texts.size(detail.size) + ", " + Texts.number(detail.blockCount) + " blocks");
+        String parts = Texts.partsLine(detail);
+        if (!parts.isEmpty()) {
+            lines.add(parts);
+        }
         lines.add("Category " + (detail.categoryName == null ? "none" : detail.categoryName));
         String tags = tags();
         if (!tags.isEmpty()) {

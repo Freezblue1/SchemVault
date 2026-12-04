@@ -38,8 +38,15 @@ vi.mock("../api/vault", () => ({
   }),
   planRecolor: vi.fn(async () => grayPlan),
   saveRecolor: vi.fn(async () => grayPlan),
+  saveRecolorParts: vi.fn(async () => ({
+    plan: grayPlan,
+    files: ["C:\\Out\\Gold - Overworld (Gray).litematic", "C:\\Out\\Gold - Nether (Gray).litematic"],
+  })),
 }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn(async () => "C:\\Out\\Iron farm (Gray).litematic") }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  save: vi.fn(async () => "C:\\Out\\Iron farm (Gray).litematic"),
+  open: vi.fn(async () => "C:\\Out"),
+}));
 
 import * as api from "../api/vault";
 import * as dialog from "@tauri-apps/plugin-dialog";
@@ -127,5 +134,22 @@ describe("RecolorDialog", () => {
   it("save is disabled until a color is picked", async () => {
     renderIt();
     expect(await screen.findByRole("button", { name: "Save…" })).toBeDisabled();
+  });
+
+  it("recolor saves parts into a folder", async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <RecolorDialog schematicId="s1" schematicName="Gold" partCount={2} onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    await user.click(await screen.findByRole("button", { name: "Gray" }));
+    await screen.findByRole("table", { name: "Blocks to change" });
+    await user.click(screen.getByRole("button", { name: "Save…" }));
+    expect(vi.mocked(dialog.open).mock.calls[0][0]).toMatchObject({ directory: true });
+    expect(dialog.save).not.toHaveBeenCalled();
+    expect(api.saveRecolorParts).toHaveBeenCalledWith("s1", "builtin:gray", "C:\\Out");
+    expect(await screen.findByText("Saved 2 files to C:\\Out")).toBeInTheDocument();
   });
 });
