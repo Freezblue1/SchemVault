@@ -38,6 +38,13 @@ function setup(overrides: Partial<Parameters<typeof LibraryTable>[0]> = {}) {
 }
 
 describe("LibraryTable", () => {
+  it("badge shows for multi-part farms", () => {
+    setup({ items: [{ ...items[0], partCount: 3 }, items[1]] });
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(within(rows[0]).getByText("3 parts")).toBeInTheDocument();
+    expect(within(rows[1]).queryByText(/parts/)).toBeNull();
+  });
+
   it("renders one row per schematic, in the order given, with formatted values", () => {
     setup();
     const rows = screen.getAllByRole("row").slice(1);

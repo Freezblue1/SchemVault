@@ -572,3 +572,20 @@ button.danger { background: var(--redstone); border-color: var(--redstone); colo
 .settings-about dt { color: var(--muted); }
 .settings-about dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.6rem; }
 .settings-about .link-button { margin: 0; }
+
+/* Parts of a farm */
+.parts-badge { margin-left: 0.4rem; padding: 0 0.45rem; border-radius: 999px; font-size: var(--step--1); font-weight: 400; background: var(--copper-soft); color: var(--ink); white-space: nowrap; }
+.parts { display: grid; gap: 0.5rem; margin-top: 1rem; }
+.parts h3 { font-size: var(--step-0); }
+.part-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.part-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.15rem 0.5rem; align-items: center; }
+.part-rows .inline-name { min-width: 0; font-weight: 700; }
+.part-facts { grid-column: 1; display: flex; flex-wrap: wrap; gap: 0.6rem; font-size: var(--step--1); font-variant-numeric: tabular-nums; }
+.part-rows .row-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 0.3rem; }
+.parts button, .join-picker button:not(.link-button) { padding: 0.25rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; }
+.parts button:hover { border-color: var(--copper); }
+.parts-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.join-picker { display: grid; gap: 0.4rem; justify-items: start; }
+.join-picker input { width: 100%; padding: 0.35rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--stone); color: var(--ink); font: inherit; }
+.join-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
+.join-results .link-button { margin: 0; text-align: left; }

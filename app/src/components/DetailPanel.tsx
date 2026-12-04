@@ -21,6 +21,7 @@ import { DimensionBox } from "./DimensionBox";
 import { ItemIcon } from "./ItemIcon";
 import { EditForm, type ValueChange } from "./EditForm";
 import { RecolorDialog } from "./RecolorDialog";
+import { PartsSection } from "./PartsSection";
 
 const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "Not recorded");
 
@@ -184,7 +185,9 @@ export function DetailPanel({ id, onClose, startEditing = false }: Props) {
           Delete
         </button>
       </div>
-      {recoloring && <RecolorDialog schematicId={id} schematicName={s.name} onClose={() => setRecoloring(false)} />}
+      {recoloring && (
+        <RecolorDialog schematicId={id} schematicName={s.name} partCount={s.parts.length} onClose={() => setRecoloring(false)} />
+      )}
       {confirmDelete && (
         <div className="confirm-box" role="alertdialog" aria-labelledby="confirm-delete-text">
           <p id="confirm-delete-text">Delete “{s.name}” from your library?</p>
@@ -271,6 +274,13 @@ export function DetailPanel({ id, onClose, startEditing = false }: Props) {
           </>
         )}
       </dl>
+
+      <PartsSection
+        detail={s}
+        onChanged={async () => {
+          await refresh();
+        }}
+      />
 
       <section className="materials" aria-labelledby="materials-heading">
         <h3 id="materials-heading">
